@@ -12,6 +12,7 @@ members = [
     "crates/proto",
     "crates/ingest",
     "crates/decode",
+    "crates/simulate",
 ]
 
 # Full workspace will grow to 38 crates per

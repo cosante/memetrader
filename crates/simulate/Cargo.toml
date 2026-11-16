@@ -1,0 +1,34 @@
+[package]
+name = "simulate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Local and RPC simulation of trades before any send: wraps rpc::simulateTransaction, reports expected-vs-realized slippage (read from the simulated transaction's own decoded trade events, not guessed), itemized priority-fee/tip/venue-fee cost, and a simulated-sell honeypot probe. Every mutating MCP tool is expected to call this crate or no-op."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+rpc = { path = "../rpc" }
+decode = { path = "../decode" }
+# `ix` (FP-13) does not exist yet — this crate deliberately does NOT depend
+# on it. `SimRequest` below carries an already-built, already-base64-encoded
+# transaction (whatever builds it — today only this crate's own test
+# fixtures, eventually `ix`/`lander`); this crate never needs `ix::BuiltTx`
+# itself, only the bytes it ultimately produces. See README.md.
+solana-sdk = "2"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1"
+async-trait = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+wiremock = "0.6"
+base64 = "0.22"
+sha2 = "0.10"
+serde_json = "1"
+
+[lib]
+name = "simulate"
+path = "src/lib.rs"
