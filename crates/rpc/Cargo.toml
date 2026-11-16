@@ -1,0 +1,44 @@
+[package]
+name = "rpc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Multi-RPC client pool: send, confirm, account, and sim, with failover and latency stats. No signing — callers hand this crate an already-signed transaction; the signer trust boundary lives entirely in the `signer` crate."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+solana-sdk = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+base64 = "0.22"
+# Not in the FP-08 spec's named external-crate list, but needed so the
+# `RpcPool`/`Sender`/`Confirmer` traits can have async methods and still
+# be usable as trait objects (`dyn RpcPool`), the same pattern `storage`
+# uses for `Store`/`Tx` (object-safe, no leaking of this crate's own
+# concrete transport type to dependents).
+async-trait = "0.1"
+# ws.rs's standard (non-gRPC) WebSocket subscribe. `rustls-tls-webpki-roots`
+# covers real `wss://` endpoints in production; local tests below only
+# ever connect to a plaintext `ws://127.0.0.1` mock server.
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# Not in the FP-08 spec's named external-crate list, but needed to log
+# through `logredact` wherever this crate logs (same convention as
+# `policy`/`storage`).
+tracing = "0.1"
+
+[dev-dependencies]
+# Local-only HTTP mock server for the integration tests below (failover,
+# sim fixture parsing, no-key-in-logs). Never contacts a real network.
+wiremock = "0.6"
+
+[lib]
+name = "rpc"
+path = "src/lib.rs"

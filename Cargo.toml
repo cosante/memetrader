@@ -8,6 +8,7 @@ members = [
     "crates/signer",
     "crates/policy",
     "crates/storage",
+    "crates/rpc",
 ]
 
 # Full workspace will grow to 38 crates per
