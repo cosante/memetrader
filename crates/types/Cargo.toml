@@ -1,0 +1,24 @@
+[package]
+name = "types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Shared domain types for memetrader: modes, intents, P&L, agent ids, venues, money. No I/O."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+solana-sdk = "2"
+solana-pubkey = "2"
+bs58 = "0.5"
+chrono = { version = "0.4", features = ["serde"] }
+# Not in the FP-01 spec's named crate list, but required for `hash.rs`
+# (intent-hash for two-agent agreement); small, no-std-friendly, widely used.
+sha2 = "0.10"
+
+[lib]
+name = "types"
+path = "src/lib.rs"

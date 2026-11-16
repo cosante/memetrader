@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/types",
+]
+
+# Full workspace will grow to 38 crates per
+# plans/ss-2026-11-15/claude-tasks/fp-*.md as each task lands.
+# Do not add a crate here until its own FP task has actually built it.
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+
+[profile.release]
+opt-level = 3
+lto = true
+
+[profile.dev]
+opt-level = 0
