@@ -1,0 +1,24 @@
+[package]
+name = "policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Load-only owner policy: caps, venues, budgets, monetization flags. Caps are permissive owner settings, not architecture gates. Agents cannot write this crate's files."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+thiserror = "2"
+notify = "7"
+# Not in the FP-06 spec's named external-crate list, but needed to log
+# through `logredact` (per every other crate's "wire logging through
+# logredact wherever this crate logs" instruction) and to report a
+# reload failure in `reload.rs` without panicking.
+tracing = "0.1"
+
+[lib]
+name = "policy"
+path = "src/lib.rs"
