@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package memetrader.internal.events;
+
+// One row of "something happened", for the `report`/MCP event streams
+// (FP-37, FP-34 — neither exists yet; `crates/proto`, FP-09, owns this
+// shape in the meantime so later crates have something real to target).
+// Mirrors a subset of `types::pnl::Fill`/`FailedTxCost` plus free-form
+// audit rows. Never carries a raw key, seed, or passphrase — see
+// `logredact` for the enforcement layer that scrubs rendered log text;
+// this message only defines a wire *shape*, it does not by itself
+// guarantee a caller never puts a secret in `detail_json`.
+message InternalEvent {
+  // Caller-assigned, non-empty, globally unique within this process
+  // (typically a UUID string, matching `types::ids` conventions).
+  string event_id = 1;
+  // Milliseconds since the Unix epoch, UTC.
+  int64 occurred_at_unix_ms = 2;
+  EventKind kind = 3;
+  // `types::Venue::as_str()`, empty if this event is not venue-scoped.
+  string venue = 4;
+  // Base58 SPL mint address, empty if not mint-scoped.
+  string mint_pubkey = 5;
+  // `types::AgentId` as a string, empty if not agent-scoped.
+  string agent_id = 6;
+  // Small, non-secret structured payload, JSON-encoded. Must never
+  // contain a private key, seed phrase, or passphrase — callers that log
+  // or store this value still go through `logredact`'s pattern scrubber
+  // as a second line of defense, but this field must not rely on that.
+  string detail_json = 7;
+}
+
+enum EventKind {
+  EVENT_KIND_UNSPECIFIED = 0;
+  EVENT_KIND_FILL = 1;
+  EVENT_KIND_FAILED_SEND = 2;
+  EVENT_KIND_POOL_UPDATE = 3;
+  EVENT_KIND_KILL_SWITCH_TRIPPED = 4;
+  EVENT_KIND_POLICY_CHANGE = 5;
+  EVENT_KIND_AGENT_VOTE = 6;
+}

@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package memetrader.vendor.yellowstone.extras;
+
+// Not a Yellowstone message. A small, frozen fixture shape owned by
+// `crates/proto` (FP-09) for its own `tests/geyser_fixture.rs` test —
+// proof that `convert_geyser.rs` never panics on a malformed
+// account-update-shaped frame. See `protos/vendor/yellowstone/README.md`
+// for why the real Yellowstone proto is not vendored here.
+message GeyserAccountExtra {
+  // Base58 Solana account pubkey.
+  string pubkey = 1;
+  uint64 slot = 2;
+  uint64 lamports = 3;
+  bytes data = 4;
+  // Milliseconds since the Unix epoch, UTC, when this crate's caller
+  // observed the update (not necessarily the slot's own block time).
+  int64 observed_at_unix_ms = 5;
+}

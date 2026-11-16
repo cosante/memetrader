@@ -1,0 +1,38 @@
+[package]
+name = "proto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Rust bindings for memetrader's own .proto files (internal events, a Jito vendor-subset placeholder, a Yellowstone 'extras' fixture) plus conversion helpers into/out of plain Rust types. No I/O of its own."
+
+[dependencies]
+types = { path = "../types" }
+prost = "0.13"
+prost-types = "0.13"
+thiserror = "2"
+# `tonic` is in the FP-09 spec's named external-crate list. No message
+# compiled here defines a gRPC *service* yet (only plain messages), so
+# there is no generated client/server code to run — but `ConversionError`
+# implements `From<ConversionError> for tonic::Status` (see `error.rs`) so
+# a future gRPC service crate (`api`, `mcp_server`) can surface a proto
+# conversion failure as a real gRPC status without this crate needing a
+# second release just to add that impl.
+tonic = { version = "0.12", default-features = false }
+# Validates `mint_pubkey`/`pubkey` string fields round-trip to a real
+# base58 `Pubkey` instead of silently accepting junk bytes.
+solana-pubkey = "2"
+chrono = { version = "0.4", features = ["serde"] }
+serde_json = "1"
+
+[build-dependencies]
+# Both named in the FP-09 spec. `tonic-build` wraps `prost-build`; using
+# it (with client/server codegen turned off, since today's .proto files
+# define no `service`) keeps the build pipeline ready for a future
+# service definition without a second build-dependency churn.
+prost-build = "0.13"
+tonic-build = { version = "0.12", default-features = false, features = ["prost"] }
+
+[lib]
+name = "proto"
+path = "src/lib.rs"

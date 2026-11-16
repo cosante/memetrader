@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package memetrader.vendor.jito;
+
+// Placeholder subset of Jito's bundle-result shape — see
+// `protos/vendor/jito/README.md`. Do not treat this as the official Jito
+// proto; it exists only so `crates/proto`'s `convert_jito.rs` has a real
+// message to convert ahead of FP-42 vendoring the actual
+// `jito-labs/mev-protos` files. `convert_jito.rs` is written narrowly
+// enough to re-point at the real message names with a small diff once
+// that lands.
+message BundleResult {
+  string bundle_id = 1;
+
+  oneof outcome {
+    Accepted accepted = 2;
+    Dropped dropped = 3;
+  }
+}
+
+message Accepted {
+  uint64 slot = 1;
+}
+
+message Dropped {
+  string reason = 1;
+}
