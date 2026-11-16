@@ -1,0 +1,45 @@
+[package]
+name = "storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Embedded persistence for fills, positions, votes, the monetization ledger, scored signals, and research report rows. redb by default; optional sqlite via sqlx for ad-hoc SQL reports."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+redb = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+# Not in the FP-07 spec's named external-crate list, but needed to log
+# through `logredact` wherever this crate logs (same convention as
+# `policy`: depend on `logredact` so its subscriber layer can redact
+# these lines once installed by the binary; this crate never reads a
+# key so it never needs the crate's redaction API directly).
+tracing = "0.1"
+sqlx = { version = "0.8", optional = true, default-features = false, features = [
+    "sqlite",
+    "runtime-tokio",
+    "macros",
+] }
+tokio = { version = "1", optional = true, features = ["rt", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+default = []
+# Optional ad-hoc SQL reporting backend. Off by default (redb is the one
+# source of truth for every collection); this only ever *exports*
+# `ReportRow`s into a real sqlite file for SQL queries redb's typed
+# tables don't support. Not exercised by `cargo test -p storage` without
+# `--features sqlite`.
+sqlite = ["sqlx", "tokio"]
+
+[lib]
+name = "storage"
+path = "src/lib.rs"
