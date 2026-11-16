@@ -1,0 +1,32 @@
+[package]
+name = "keystore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Encrypted on-disk keystore. The only crate that holds raw secret key bytes, and only in memory after unlock."
+
+# No default (or any) feature in this crate ever prints, exports, or logs
+# a raw key. `src/lib.rs`'s public API has no "export" function at all.
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+zeroize = { version = "1", features = ["derive"] }
+chacha20poly1305 = "0.10"
+argon2 = "0.5"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+solana-sdk = "2"
+secrecy = "0.8"
+tracing = "0.1"
+# `age` is listed as an acceptable alternative to Argon2id + XChaCha20-
+# Poly1305 in the FP-03 spec ("Argon2id + XChaCha20-Poly1305 (or age)").
+# We picked the explicit Argon2id + XChaCha20-Poly1305 combination, so
+# `age` is intentionally not a dependency here.
+
+[lib]
+name = "keystore"
+path = "src/lib.rs"

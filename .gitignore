@@ -3,7 +3,7 @@ Cargo.lock.bak
 .env
 *.key
 *.pem
-keystore/
+/keystore/
 data/
 !data/.gitkeep
 POLICY.local.toml
