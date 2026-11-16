@@ -1,0 +1,22 @@
+[package]
+name = "logredact"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Tracing layer that redacts keys, seeds, passphrases, and zk material from every log line."
+
+[dependencies]
+types = { path = "../types" }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["registry", "fmt", "ansi"] }
+regex = "1"
+zeroize = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+tracing-test = "0.2"
+
+[lib]
+name = "logredact"
+path = "src/lib.rs"

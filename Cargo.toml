@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/types",
+    "crates/logredact",
 ]
 
 # Full workspace will grow to 38 crates per
