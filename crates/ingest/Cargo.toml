@@ -1,0 +1,51 @@
+[package]
+name = "ingest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Market data ingest: Yellowstone gRPC when available (optional `grpc` feature, an owner cost decision), otherwise standard WSS subscriptions and RPC polling. Filters to pump/Raydium/Meteora/Jupiter plus allowlisted accounts, normalizes vendor frames into PoolUpdate/TradeUpdate, and fans them out to future decode/alpha/copy_trade consumers."
+
+[features]
+default = []
+# Off by default so a free WSS-only build never pulls the Yellowstone gRPC
+# client/proto crates or needs a paid endpoint. See README.md.
+grpc = ["yellowstone-grpc-client", "yellowstone-grpc-proto", "tonic"]
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+rpc = { path = "../rpc" }
+proto = { path = "../proto" }
+storage = { path = "../storage" }
+policy = { path = "../policy" }
+solana-sdk = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
+futures = "0.3"
+# wss.rs's standard (non-gRPC) WebSocket subscribe, same convention
+# `rpc::ws` already uses.
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+async-trait = "0.1"
+tracing = "0.1"
+# backoff.rs's full-jitter reconnect delay.
+rand = "0.8"
+
+# `grpc` feature only. Re-checked at pin time: yellowstone-grpc-client
+# 17.0.0 depends on yellowstone-grpc-proto ^14.0.1 and tonic ^0.14.0 — kept
+# in lockstep here instead of letting Cargo pick independently.
+yellowstone-grpc-client = { version = "17", optional = true }
+yellowstone-grpc-proto = { version = "14", optional = true }
+tonic = { version = "0.14", optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util", "macros", "rt-multi-thread", "net", "time"] }
+tempfile = "3"
+
+[lib]
+name = "ingest"
+path = "src/lib.rs"
