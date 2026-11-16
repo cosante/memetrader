@@ -1,0 +1,42 @@
+[package]
+name = "signer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Separate-process trust boundary: unlocks the keystore and signs transaction bytes. No keys ever cross an MCP tool."
+
+[dependencies]
+types = { path = "../types" }
+keystore = { path = "../keystore" }
+logredact = { path = "../logredact" }
+kill = { path = "../kill" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+solana-sdk = "2"
+ed25519-dalek = "2"
+zeroize = { version = "1", features = ["derive"] }
+tracing = "0.1"
+# Not in the FP-04 spec's named external-crate list, but required for
+# `protocol.rs`'s length-prefixed JSON wire format; already a dependency
+# of `keystore` and `kill` one level down.
+serde_json = "1"
+# `tokio` and `interprocess` are listed in the FP-04 spec's
+# external-crate set, but this process's socket work is small, local,
+# and synchronous: one short-lived request/response round trip per
+# call, no long-lived concurrent connection fan-out that would benefit
+# from an async runtime. `std::os::unix::net::{UnixListener, UnixStream}`
+# (always available — every box this workspace runs on is Linux/macOS,
+# per `hosting-all-on-oracle` in memory) covers the UNIX-socket
+# transport FP-04 calls for without adding either dependency. A future
+# task that needs real concurrent connection handling or Windows named
+# pipes can add `interprocess`/`tokio` without changing this crate's
+# `SignerClient`/`SignService` public shape.
+
+[lib]
+name = "signer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "memetrader-signer"
+path = "src/main.rs"
