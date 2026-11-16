@@ -1,0 +1,58 @@
+[package]
+name = "decode"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Program-aware decode of pump.fun, PumpSwap, Raydium, Meteora, and Jupiter accounts/logs/instructions. Byte-exact layouts verified against real, currently-published on-chain IDLs and SDK buffer layouts (see README.md and src/ids.rs for provenance); never a sniper-repo guess."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+proto = { path = "../proto" }
+solana-sdk = "2"
+borsh = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+tracing = "0.1"
+base64 = "0.22"
+# Official SPL state structs for `token.rs` — real `unpack`/`StateWithExtensions`
+# parsers, not a hand-rolled byte layout. `spl-token-2022`'s `StateWithExtensions`
+# also reads legacy (non-2022) mints, but both are kept so a caller can be
+# explicit about which program it believes it is reading.
+spl-token = { version = "9", features = ["no-entrypoint"] }
+spl-token-2022 = { version = "12", features = ["no-entrypoint"] }
+solana-program-pack = "3"
+solana-program-option = "3"
+# `spl_token`'s `Mint.mint_authority`/`freeze_authority` are
+# `COption<Pubkey>` using *this* crate's `Pubkey` (version 3, matching
+# `spl-token-interface 2.0.0`'s own dependency) — not `solana_sdk::pubkey::
+# Pubkey` (which pins `solana-pubkey` 2.4.0 instead). Depended on directly
+# so `token.rs` can convert between the two by value, not by assuming
+# they are the same type.
+solana-pubkey = "3"
+# `spl_token_2022`'s `Mint.mint_authority`/`TransferHook.program_id` use
+# its own newer `Address` type (not `solana-pubkey` at all) — same
+# by-value byte conversion need as above.
+solana-address = "2"
+
+# Deliberately NOT a dependency, despite being in FP-11's suggested external-
+# crate list (same kind of documented deviation `rpc` made for
+# `solana-client`): every account/event/instruction discriminator and field
+# layout this crate decodes is taken either straight from a real IDL fetched
+# from a published SDK package (pump.fun, PumpSwap, Meteora) or from a real
+# hand-rolled buffer layout (Raydium, which is not even an Anchor program for
+# its AMM V4 pool). `anchor-lang` would pull in a large, independently-
+# versioned Solana program framework for the one thing this crate actually
+# needs from it — the 8-byte discriminator convention
+# (`sha256(b"account:Name")[..8]` / `sha256(b"event:Name")[..8]`) — which is
+# cheap to apply directly and is cross-checked against the real fetched
+# discriminator bytes in tests/pump_fixtures.rs instead.
+# anchor-lang = "0.31"
+
+[dev-dependencies]
+sha2 = "0.10"
+
+[lib]
+name = "decode"
+path = "src/lib.rs"
