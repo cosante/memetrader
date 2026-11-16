@@ -1,0 +1,40 @@
+[package]
+name = "kill"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Owner kill switch. Non-negotiable: once tripped, every sender in this workspace must stop. Agents cannot clear it in the default build."
+
+[features]
+default = []
+# Clears a trip. No MCP/agent-facing binary in this workspace enables
+# this feature; see tests/agents_cannot_unkill.rs.
+owner-unkill = []
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+# Not in the FP-05 spec's named external-crate list, but required for
+# `Trip::tripped_at`'s real, parseable wall-clock timestamp (round-tripped
+# through the on-disk trip file). `types::ExchangeTimestamp` already pulls
+# chrono in internally; naming `chrono::DateTime` directly here needs it
+# as a direct dependency too.
+chrono = { version = "0.4", features = ["serde"] }
+# `tokio` is listed in the FP-05 spec's external-crate set, but this
+# crate's file-based switch is fully synchronous (checked fresh on every
+# call, no background task). Omitted as unnecessary; a future async
+# notify sink (FP-38 `notify`) can depend on it without changing this
+# crate's public API.
+
+[lib]
+name = "kill"
+path = "src/lib.rs"
+
+[[bin]]
+name = "memetrader-kill"
+path = "src/bin/memetrader-kill.rs"

@@ -4,6 +4,7 @@ members = [
     "crates/types",
     "crates/logredact",
     "crates/keystore",
+    "crates/kill",
 ]
 
 # Full workspace will grow to 38 crates per
