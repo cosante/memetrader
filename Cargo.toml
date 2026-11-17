@@ -39,6 +39,7 @@ members = [
     "crates/monetization",
     "crates/social",
     "crates/report",
+    "crates/mcp_server",
 ]
 
 # Full workspace will grow to 38 crates per

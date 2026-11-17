@@ -1,0 +1,50 @@
+[package]
+name = "mcp_server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Primary interface: MCP tools and resources for Claude Code and Grok Bot. See README.md for its one documented deviation (hand-rolled JSON-RPC stdio transport, not the rmcp SDK)."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+kill = { path = "../kill" }
+agents_runtime = { path = "../agents_runtime" }
+strategy = { path = "../strategy" }
+promote = { path = "../promote" }
+sizing = { path = "../sizing" }
+portfolio = { path = "../portfolio" }
+monetization = { path = "../monetization" }
+lander = { path = "../lander" }
+launch = { path = "../launch" }
+social = { path = "../social" }
+report = { path = "../report" }
+alpha = { path = "../alpha" }
+# Not in FP-34's own named workspace-dependency list, but needed
+# directly by get_positions/get_audit_tail/research.rs's own
+# persistence — see README.md.
+storage = { path = "../storage" }
+positions = { path = "../positions" }
+ix = { path = "../ix" }
+
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[dev-dependencies]
+tempfile = "3"
+solana-pubkey = "2"
+walkfwd = { path = "../walkfwd" }
+
+[lib]
+name = "mcp_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "memetrader-mcp"
+path = "src/bin/memetrader-mcp.rs"

@@ -2773,6 +2773,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "mcp_server"
+version = "0.1.0"
+dependencies = [
+ "agents_runtime",
+ "alpha",
+ "chrono",
+ "ix",
+ "kill",
+ "lander",
+ "launch",
+ "logredact",
+ "monetization",
+ "policy",
+ "portfolio",
+ "positions",
+ "promote",
+ "report",
+ "serde",
+ "serde_json",
+ "sizing",
+ "social",
+ "solana-pubkey 2.4.0",
+ "storage",
+ "strategy",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+ "types",
+ "walkfwd",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
