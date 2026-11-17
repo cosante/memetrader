@@ -19,6 +19,7 @@ members = [
     "crates/lander",
     "crates/cxx_hotpath",
     "crates/risk",
+    "crates/positions",
 ]
 
 # Full workspace will grow to 38 crates per

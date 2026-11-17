@@ -1,0 +1,39 @@
+[package]
+name = "positions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Open positions, TP/SL/trailing, fee-aware mark-to-market, and exit intents. Positions are the live book the daily report reads; this crate never signs or sends anything — it only tracks state and emits ExitIntent for the strategy/lander loop to act on."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+storage = { path = "../storage" }
+policy = { path = "../policy" }
+rpc = { path = "../rpc" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+chrono = { version = "0.4", features = ["serde"] }
+# Not in FP-17's named external-crate list, but needed to log through
+# `logredact` wherever this crate logs (same convention `policy`/
+# `storage`/`rpc`/`risk` already established: depend on `tracing`
+# directly so the process-wide `logredact::RedactLayer` installed by the
+# binary redacts these lines too; this crate never reads or logs a key
+# so it never needs `logredact`'s redaction API directly).
+tracing = "0.1"
+
+[dev-dependencies]
+async-trait = "0.1"
+tempfile = "3"
+# Test-only: builds fixture `types::Mint`/`Pubkey` values the same way
+# `risk`'s own tests do. `solana-sdk` 2.x re-exports the exact
+# `solana_pubkey::Pubkey` type `types::Mint::new` expects (same crate,
+# different access path), so this is never a second, incompatible
+# `Pubkey` type.
+solana-sdk = "2"
+
+[lib]
+name = "positions"
+path = "src/lib.rs"
