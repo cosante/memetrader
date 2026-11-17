@@ -1,0 +1,54 @@
+[package]
+name = "api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "HTTP twin of the MCP tools (axum) for agents that prefer REST over stdio JSON-RPC. See README.md for its documented deviations (direct storage/policy/positions/portfolio/... deps, same pattern mcp_server/cli already use; a serializable summary view instead of ix::IxBundle)."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+mcp_server = { path = "../mcp_server" }
+agents_runtime = { path = "../agents_runtime" }
+# Not in FP-35's own named workspace-dependency list (`types`,
+# `logredact`, `mcp_server`, `agents_runtime`), but needed directly to
+# build a real `mcp_server::McpServer` and to call its mutating tools
+# with real typed request bodies instead of a facade — the same
+# documented deviation `cli` (FP-36) already made for the same reason.
+# See README.md.
+storage = { path = "../storage" }
+policy = { path = "../policy" }
+positions = { path = "../positions" }
+portfolio = { path = "../portfolio" }
+monetization = { path = "../monetization" }
+social = { path = "../social" }
+launch = { path = "../launch" }
+alpha = { path = "../alpha" }
+promote = { path = "../promote" }
+walkfwd = { path = "../walkfwd" }
+ix = { path = "../ix" }
+kill = { path = "../kill" }
+
+axum = "0.8"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+solana-pubkey = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lib]
+name = "api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "memetrader-api"
+path = "src/bin/memetrader-api.rs"

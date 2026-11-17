@@ -41,11 +41,15 @@ members = [
     "crates/report",
     "crates/mcp_server",
     "crates/cli",
+    "crates/api",
 ]
 
 # Full workspace will grow to 38 crates per
 # plans/ss-2026-11-15/claude-tasks/fp-*.md as each task lands.
 # Do not add a crate here until its own FP task has actually built it.
+# (Grew past 38 with telebot/promote/copy_trade — kept per owner "ship
+# the path to cli fully" — and now 41 with api, FP-35, the last
+# product crate on the claude-tasks list.)
 
 [workspace.package]
 version = "0.1.0"
