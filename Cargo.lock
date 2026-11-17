@@ -3500,6 +3500,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "referrals"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "logredact",
+ "policy",
+ "serde",
+ "serde_json",
+ "storage",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml 0.8.23",
+ "tracing",
+ "types",
+]
+
+[[package]]
 name = "regex"
 version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

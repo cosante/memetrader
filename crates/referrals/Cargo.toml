@@ -1,0 +1,29 @@
+[package]
+name = "referrals"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Venue referral/affiliate codes, official-rate flags, and attribution — loaded from owner config only, never attached to @cosanteshills. See README.md."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+storage = { path = "../storage" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+# Not in FP-30's named external-crate list, but needed for `codes::FileSource`
+# to parse the owner-edited codes file — same `toml`/`serde` convention
+# `policy::FileSource` already established for `POLICY.toml`.
+toml = "0.8"
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lib]
+name = "referrals"
+path = "src/lib.rs"
