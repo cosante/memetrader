@@ -1,0 +1,50 @@
+[package]
+name = "cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "CLI twin of the MCP tools for Claude Code shells and owner inspect commands. See README.md for the one-command paper run (`cargo run -p cli -- paper`)."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+mcp_server = { path = "../mcp_server" }
+agents_runtime = { path = "../agents_runtime" }
+kill = { path = "../kill" }
+# Not in FP-36's own named workspace-dependency list, but the `paper`
+# demo command (this session's own explicit ask: "one command runs the
+# whole engine end to end in paper mode against replayed data") and the
+# `report`/`trade`/`research` subcommands need these directly — see
+# README.md.
+storage = { path = "../storage" }
+policy = { path = "../policy" }
+positions = { path = "../positions" }
+portfolio = { path = "../portfolio" }
+monetization = { path = "../monetization" }
+social = { path = "../social" }
+report = { path = "../report" }
+papertrade = { path = "../papertrade" }
+evalkit = { path = "../evalkit" }
+alpha = { path = "../alpha" }
+walkfwd = { path = "../walkfwd" }
+promote = { path = "../promote" }
+
+clap = { version = "4", features = ["derive"] }
+solana-pubkey = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lib]
+name = "cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "memetrader"
+path = "src/bin/memetrader.rs"

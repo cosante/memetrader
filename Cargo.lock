@@ -875,6 +875,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "cli"
+version = "0.1.0"
+dependencies = [
+ "agents_runtime",
+ "alpha",
+ "chrono",
+ "clap",
+ "evalkit",
+ "kill",
+ "logredact",
+ "mcp_server",
+ "monetization",
+ "papertrade",
+ "policy",
+ "portfolio",
+ "positions",
+ "promote",
+ "report",
+ "serde",
+ "serde_json",
+ "social",
+ "solana-pubkey 2.4.0",
+ "storage",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "types",
+ "walkfwd",
+]
+
+[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4022,6 +4053,7 @@ dependencies = [
  "comrak",
  "logredact",
  "monetization",
+ "policy",
  "portfolio",
  "positions",
  "promote",
