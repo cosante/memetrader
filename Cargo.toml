@@ -37,6 +37,7 @@ members = [
     "crates/copy_trade",
     "crates/launch",
     "crates/monetization",
+    "crates/social",
 ]
 
 # Full workspace will grow to 38 crates per
