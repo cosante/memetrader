@@ -2380,6 +2380,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "launch"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "ix",
+ "logredact",
+ "policy",
+ "serde",
+ "serde_json",
+ "simulate",
+ "solana-sdk",
+ "storage",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "types",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
