@@ -3156,6 +3156,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "promote"
+version = "0.1.0"
+dependencies = [
+ "agents_runtime",
+ "alpha",
+ "backtest",
+ "chrono",
+ "logredact",
+ "policy",
+ "serde",
+ "serde_json",
+ "solana-sdk",
+ "storage",
+ "strategy",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "types",
+ "uuid",
+]
+
+[[package]]
 name = "prost"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

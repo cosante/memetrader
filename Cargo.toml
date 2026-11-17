@@ -33,6 +33,7 @@ members = [
     "crates/strategy",
     "crates/backtest",
     "crates/telebot",
+    "crates/promote",
 ]
 
 # Full workspace will grow to 38 crates per

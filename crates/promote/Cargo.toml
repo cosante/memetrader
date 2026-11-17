@@ -1,0 +1,31 @@
+[package]
+name = "promote"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Auto-promotion of winning alphas and strategies from research into the live registry: owner-configurable gates, champion/challenger tracking per slot, two-agent-gated live promotion, automatic rollback on gate breach, and an audit trail of every decision."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+storage = { path = "../storage" }
+alpha = { path = "../alpha" }
+strategy = { path = "../strategy" }
+backtest = { path = "../backtest" }
+agents_runtime = { path = "../agents_runtime" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+solana-sdk = "2"
+tempfile = "3"
+
+[lib]
+name = "promote"
+path = "src/lib.rs"
