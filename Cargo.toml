@@ -23,6 +23,7 @@ members = [
     "crates/portfolio",
     "crates/sizing",
     "crates/venues",
+    "crates/apex",
 ]
 
 # Full workspace will grow to 38 crates per

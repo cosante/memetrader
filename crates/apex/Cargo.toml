@@ -1,0 +1,56 @@
+[package]
+name = "apex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Official ApeX Omni client for the owner's own perps: public data, paper marks, live orders under policy. Named first perps venue; venue KYC is the venue's rule, not this crate's."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+kill = { path = "../kill" }
+signer = { path = "../signer" }
+venues = { path = "../venues" }
+positions = { path = "../positions" }
+storage = { path = "../storage" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+hmac = "0.12"
+sha2 = "0.10"
+chrono = { version = "0.4", features = ["serde"] }
+url = "2"
+# Not in the FP-24 spec's named external-crate list, but needed so
+# `ApexClient`/`VenueClient` methods can be async trait methods and
+# this crate's own types can satisfy `venues::VenueClient`/
+# `venues::BookSource` (both `async_trait`-based) — same reasoning
+# `venues` (FP-23) already gave for adding this dependency.
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+# Not in the FP-24 spec's named external-crate list, but needed to log
+# through `logredact` wherever this crate logs (same convention
+# `policy`/`storage`/`rpc`/`positions`/`venues` already established).
+tracing = "0.1"
+# Not in the FP-24 spec's named external-crate list. `hmac`+`sha2`
+# produce raw digest/tag bytes; this crate needs a readable hex string
+# for the `APEX-SIGNATURE`/body-hash header values. Already resolved
+# transitively elsewhere in this workspace's `Cargo.lock`
+# (`solana-sdk`'s own dependency tree), so promoting it to a direct
+# dependency here adds no new version to the graph.
+hex = "0.4"
+# Needed by `src/private.rs::ApexCredentials::from_env` and this
+# crate's own secret-byte scrubbing in the HMAC key-material path,
+# matching `signer::apex_sign`'s own "scrub our own stack copy"
+# convention.
+zeroize = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+wiremock = "0.6"
+
+[lib]
+name = "apex"
+path = "src/lib.rs"
