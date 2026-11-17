@@ -1,0 +1,31 @@
+[package]
+name = "report"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Daily P&L and monetization report for the owner, plus agent-readable JSON. A report, not a request for the owner to operate — see README.md."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+storage = { path = "../storage" }
+portfolio = { path = "../portfolio" }
+monetization = { path = "../monetization" }
+strategy = { path = "../strategy" }
+promote = { path = "../promote" }
+
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+comrak = "0.29"
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+positions = { path = "../positions" }
+
+[lib]
+name = "report"
+path = "src/lib.rs"
