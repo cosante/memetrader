@@ -1,0 +1,64 @@
+[package]
+name = "lander"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Transaction landing: simulate, sign via the signer client, send via RPC race and/or Jito, confirm, audit. Every real send is gated by kill::KillSwitch and types::Mode::permits_live_send before signer::SignerClient ever sees a message."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+kill = { path = "../kill" }
+signer = { path = "../signer" }
+rpc = { path = "../rpc" }
+simulate = { path = "../simulate" }
+ix = { path = "../ix" }
+proto = { path = "../proto" }
+storage = { path = "../storage" }
+# `cxx_hotpath` (FP-15) does not exist on disk yet — same documented
+# deviation `simulate` (FP-12, vs. `ix`) and `ix` (FP-13, vs. `signer`
+# direct dep) already used for a crate that is listed in a spec's
+# workspace-dependency table but had not been built yet when the
+# dependent crate was written. `src/hotpath.rs` and `README.md` explain
+# the resulting shape: a `hotpath` cargo feature that compiles to a
+# pure-Rust no-op today, wired for a one-line swap to a real
+# `cxx_hotpath::HotSend` call once FP-15 lands.
+
+solana-sdk = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+chrono = { version = "0.4", features = ["serde"] }
+base64 = "0.22"
+# Encodes a `solana_sdk::transaction::Transaction` into the exact
+# wire bytes every RPC/Jito endpoint this crate talks to expects
+# (`Transaction` derives `serde::Serialize`/`Deserialize` via
+# `solana-sdk`'s own default `full` feature, which turns on
+# `solana-transaction`'s `serde` feature).
+bincode = "1"
+async-trait = "0.1"
+tracing = "0.1"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "test-util"] }
+wiremock = "0.6"
+tempfile = "3"
+
+[features]
+default = []
+# Opt-in handoff of already-signed bytes to `cxx_hotpath::HotSend` once
+# that crate exists. Off by default; see `src/hotpath.rs`.
+hotpath = []
+
+[lib]
+name = "lander"
+path = "src/lib.rs"
+
+[[example]]
+name = "paper_land_smoke"
+path = "examples/paper_land_smoke.rs"

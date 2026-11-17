@@ -16,6 +16,7 @@ members = [
     "crates/papertrade",
     "crates/evalkit",
     "crates/ix",
+    "crates/lander",
 ]
 
 # Full workspace will grow to 38 crates per
