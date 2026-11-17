@@ -1,0 +1,57 @@
+[package]
+name = "venues"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Common venue client traits and official HTTP/WS helpers; no private terminal APIs. Deep-link builders are a UI convenience and never execute anything."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+rpc = { path = "../rpc" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Not in the FP-23 spec's named external-crate list, but needed so
+# `Ticker`/`FundingInfo` can carry a plain, serializable UTC timestamp
+# (`types::ExchangeTimestamp` itself does not derive
+# `Serialize`/`Deserialize` — same reason `kill` stores its `.0`
+# rather than the wrapper).
+chrono = { version = "0.4", features = ["serde"] }
+url = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+# Not in the FP-23 spec's named external-crate list, but needed so
+# `VenueClient`/`BookSource` can have async trait methods and still be
+# usable as trait objects (`dyn VenueClient`) — same pattern `rpc`'s own
+# `Sender`/`Confirmer`/`Simulator` traits already use.
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# Not in the FP-23 spec's named external-crate list, but needed to log
+# through `logredact` wherever this crate logs (same convention
+# `policy`/`storage`/`rpc`/`positions`/`portfolio`/`sizing` already
+# established).
+tracing = "0.1"
+
+[dev-dependencies]
+# Local-only HTTP mock server for `http.rs`'s integration-style unit
+# tests. Never contacts a real network.
+wiremock = "0.6"
+# Test-only: builds fixture `types::Mint`/`Pubkey` values the same way
+# `positions`'/`risk`'s own tests do. `solana-sdk` 2.x re-exports the
+# exact `solana_pubkey::Pubkey` type `types::Mint::new` expects (same
+# crate, different access path), so this is never a second,
+# incompatible `Pubkey` type.
+solana-sdk = "2"
+# Unifies with the main `tokio` dependency above to add the
+# `test-util` feature for `tests/rate_limit.rs`'s
+# `#[tokio::test(start_paused = true)]` virtual-clock tests, without
+# shipping that feature in a non-test build.
+tokio = { version = "1", features = ["test-util"] }
+
+[lib]
+name = "venues"
+path = "src/lib.rs"
