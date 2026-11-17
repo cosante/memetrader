@@ -1,0 +1,31 @@
+[package]
+name = "telebot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Telegram bot / terminal front-end over memetrader's paper engine. PAPER MODE ONLY: no live orders, no key, no signer dependency anywhere in this crate. Fee/referral config is disclosed and read from a config file, never hardcoded."
+
+[dependencies]
+types = { path = "../types" }
+backtest = { path = "../backtest" }
+strategy = { path = "../strategy" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+tracing = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+
+[dev-dependencies]
+solana-sdk = "2"
+tempfile = "3"
+chrono = { version = "0.4", features = ["serde"] }
+
+[lib]
+name = "telebot"
+path = "src/lib.rs"
+
+[[bin]]
+name = "telebot"
+path = "src/main.rs"

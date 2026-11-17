@@ -1,0 +1,24 @@
+# Owner-edited disclosure config for the telebot paper-mode front-end.
+# Copy to TELEBOT.toml (or point MEMETRADER_TELEBOT_CONFIG_PATH at a
+# copy elsewhere) and edit by hand — this crate has no save/write path
+# anywhere in its own code, only a reader (see src/config.rs).
+#
+# Every value here is echoed back verbatim in the bot's /fees reply
+# and appended to every /backtest reply. Nothing the bot charges or
+# links is ever invented outside of what is written here.
+
+# A flat USD fee this bot would charge per paid report. 0.0 means no
+# fee is charged today — this file alone never moves money.
+flat_fee_usd = 0.0
+
+# Free-form referral/affiliate disclosure, shown verbatim. Leave empty
+# until the owner has a real, disclosed referral link to show.
+referral_note = ""
+
+# How long (seconds) the real Telegram long-poll loop waits per
+# getUpdates call. Unused by the dry CLI harness.
+poll_interval_secs = 2
+
+# Optional: path to a different tick fixture for /backtest to replay.
+# Defaults to the bundled testdata/ticks_demo.jsonl when unset.
+# tick_fixture_path = "/path/to/ticks.jsonl"
