@@ -25,6 +25,7 @@ members = [
     "crates/venues",
     "crates/apex",
     "crates/referrals",
+    "crates/agents_runtime",
 ]
 
 # Full workspace will grow to 38 crates per

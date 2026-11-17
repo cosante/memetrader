@@ -1,0 +1,33 @@
+[package]
+name = "agents_runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Agent identities, idempotency, dry-run wrappers, quotas, and two-agent votes. Every mutating call Claude Code or Grok Bot makes is meant to pass through AgentRuntime::guard first."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+kill = { path = "../kill" }
+storage = { path = "../storage" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+tracing = "0.1"
+# `tokio` is listed in FP-33's own external-crate set, but this crate's
+# guard path is fully synchronous (one in-process check against local
+# state/storage, no network, no background task) — same reasoning
+# `kill`'s own Cargo.toml already gives for omitting it. Omitted
+# entirely; a future async MCP server (FP-34) can depend on it without
+# this crate's public API changing.
+
+[dev-dependencies]
+tempfile = "3"
+
+[lib]
+name = "agents_runtime"
+path = "src/lib.rs"
