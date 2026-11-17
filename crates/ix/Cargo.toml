@@ -1,0 +1,52 @@
+[package]
+name = "ix"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Official-program instruction builders: pump.fun, PumpSwap, Jupiter /swap-instructions, Raydium (AMM V4 + LaunchLab), Meteora DLMM, compute budget, ATA, wSOL wrap/unwrap, and composition into one unsigned BuiltTx. Never signs, never sends, never reads a key — see README.md."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+rpc = { path = "../rpc" }
+decode = { path = "../decode" }
+
+solana-sdk = "2"
+# `spl-associated-token-account`/`spl-token`'s own instruction builders return
+# `solana_pubkey::Pubkey`/`solana_instruction::Instruction` from a *newer*
+# independently-versioned split than the one bundled inside `solana-sdk` 2.3.1
+# — the same cross-version-Pubkey situation `decode::token` already
+# documented. `sdk.rs`-style conversion helpers in `lib.rs` bridge the two by
+# raw bytes; `solana-pubkey` is depended on directly so that conversion can
+# name the type explicitly.
+solana-pubkey = "3"
+# Names the exact `Instruction` type `spl-associated-token-account-
+# interface`'s own builder functions return (that crate's `lib.rs` does
+# not itself re-export this module path) — see `lib.rs`'s `sdk_pubkey`/
+# `conv_spl_ix` doc comments.
+solana-instruction = "4"
+solana-compute-budget-interface = "3"
+# `solana_sdk::system_instruction` is deprecated in favor of this crate's
+# own `instruction::transfer` — same function, not a conversion.
+solana-system-interface = { version = "2", features = ["bincode"] }
+spl-token = { version = "9", features = ["no-entrypoint"] }
+spl-associated-token-account-interface = "2"
+spl-memo = "7"
+borsh = { version = "1", features = ["derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+async-trait = "0.1"
+base64 = "0.22"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+wiremock = "0.6"
+sha2 = "0.10"
+
+[lib]
+name = "ix"
+path = "src/lib.rs"

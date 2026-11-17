@@ -1979,6 +1979,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "ix"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "borsh 1.8.1",
+ "decode",
+ "logredact",
+ "reqwest",
+ "rpc",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "solana-compute-budget-interface 3.1.0",
+ "solana-instruction 4.0.0",
+ "solana-pubkey 3.0.0",
+ "solana-sdk",
+ "solana-system-interface 2.0.0",
+ "spl-associated-token-account-interface",
+ "spl-memo",
+ "spl-token",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "types",
+ "wiremock",
+]
+
+[[package]]
 name = "jobserver"
 version = "0.1.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3984,6 +4013,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "solana-compute-budget-interface"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0139c131989ae133c23b31c04ecf03949c198a335e5dc028ddd54bb5c9fe6ee8"
+dependencies = [
+ "solana-instruction 3.5.1",
+ "solana-sdk-ids 3.1.0",
+]
+
+[[package]]
 name = "solana-cpi"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5079,7 +5118,7 @@ dependencies = [
  "solana-client-traits",
  "solana-cluster-type",
  "solana-commitment-config",
- "solana-compute-budget-interface",
+ "solana-compute-budget-interface 2.2.2",
  "solana-decode-error",
  "solana-derivation-path 2.2.1",
  "solana-ed25519-program",
@@ -5513,6 +5552,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e1790547bfc3061f1ee68ea9d8dc6c973c02a163697b24263a8e9f2e6d4afa2"
 dependencies = [
  "num-traits",
+ "serde",
+ "serde_derive",
+ "solana-instruction 3.5.1",
  "solana-msg 3.1.0",
  "solana-program-error 3.0.1",
  "solana-pubkey 3.0.0",
@@ -5836,6 +5878,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "spl-associated-token-account-interface"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e6433917b60441d68d99a17e121d9db0ea15a9a69c0e5afa34649cf5ba12612f"
+dependencies = [
+ "solana-instruction 3.5.1",
+ "solana-pubkey 3.0.0",
+]
+
+[[package]]
 name = "spl-discriminator"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5900,6 +5952,21 @@ dependencies = [
  "solana-program-error 3.0.1",
  "solana-zero-copy",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "spl-memo"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68bc6079ad1aad373c95ca4f51bc6c2df634ec6c7ae57cd2cebcf63062f1d9fc"
+dependencies = [
+ "solana-account-info 3.1.1",
+ "solana-instruction 3.5.1",
+ "solana-msg 3.1.0",
+ "solana-program-entrypoint 3.1.1",
+ "solana-program-error 3.0.1",
+ "solana-pubkey 4.4.0",
+ "spl-memo-interface",
 ]
 
 [[package]]
