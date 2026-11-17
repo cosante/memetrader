@@ -1,0 +1,36 @@
+[package]
+name = "portfolio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Portfolio state: equity, cash, exposure, and drawdown across every open position, the compounding base sizing and reports read. Never signs, sends, or launches anything — it only aggregates what positions already tracks."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+storage = { path = "../storage" }
+positions = { path = "../positions" }
+rpc = { path = "../rpc" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+# Not in FP-22's named external-crate list, but needed to log through
+# `logredact` wherever this crate logs (same convention `positions`'
+# own Cargo.toml documents for the same reason) and to await
+# `rpc::Confirmer::current_slot` in `snapshot::stamp_current_slot`
+# (an async trait method, so this crate's one real I/O call needs an
+# executor even though it has no long-lived server loop of its own).
+tracing = "0.1"
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tempfile = "3"
+solana-sdk = "2"
+
+[lib]
+name = "portfolio"
+path = "src/lib.rs"
