@@ -1,0 +1,36 @@
+[package]
+name = "papertrade"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Paper-trading engine: simulates fills against live or replayed public price data with realistic fees, slippage, and failed-tx rates. Read-only — never signs or sends a real transaction, never touches a key."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+storage = { path = "../storage" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+rand = "0.8"
+tracing = "0.1"
+solana-pubkey = "2"
+# Live price feed only: a GET against a public, keyless price endpoint.
+# Never used to sign or send anything — this crate has no signer dependency
+# at all, by design.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+
+[dev-dependencies]
+wiremock = "0.6"
+tempfile = "3"
+
+[lib]
+name = "papertrade"
+path = "src/lib.rs"
+
+[[example]]
+name = "live_smoke"
+path = "examples/live_smoke.rs"

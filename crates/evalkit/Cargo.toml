@@ -1,0 +1,29 @@
+[package]
+name = "evalkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Backtester and strategy leaderboard for the paper-trading side: replays recorded ticks through papertrade's fill simulation, scores strategies (PnL, max drawdown, win rate, Sharpe-like ratio, trade count), and writes a SQLite/JSON report. Ships two baseline strategies to rank against."
+
+[dependencies]
+types = { path = "../types" }
+papertrade = { path = "../papertrade" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+rand = "0.8"
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+[dev-dependencies]
+tempfile = "3"
+solana-pubkey = "2"
+
+[lib]
+name = "evalkit"
+path = "src/lib.rs"
+
+[[bin]]
+name = "evalkit-cli"
+path = "src/bin/evalkit_cli.rs"
