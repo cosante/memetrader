@@ -1,0 +1,33 @@
+[package]
+name = "strategy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The strategy engine: registered strategies, scoring, intent emission, and hooks for auto-promoted alphas. The product's decision core — agents drive it, they do not bypass it with raw sends."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+storage = { path = "../storage" }
+alpha = { path = "../alpha" }
+risk = { path = "../risk" }
+positions = { path = "../positions" }
+portfolio = { path = "../portfolio" }
+sizing = { path = "../sizing" }
+signals = { path = "../signals" }
+decode = { path = "../decode" }
+ingest = { path = "../ingest" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+
+[dev-dependencies]
+solana-sdk = "2"
+
+[lib]
+name = "strategy"
+path = "src/lib.rs"

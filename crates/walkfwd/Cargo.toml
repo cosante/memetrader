@@ -1,0 +1,15 @@
+[package]
+name = "walkfwd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The single walk-forward fold-splitting type and function shared by alpha::ic (information-coefficient walk-forward stats) and backtest::walk (replay train/test segmentation). Extracted into its own dependency-free, no-I/O crate so alpha does not have to depend on backtest just for this one type — see plans/memetrader.md's 2026-11-17 design note."
+
+[dependencies]
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+
+[lib]
+name = "walkfwd"
+path = "src/lib.rs"

@@ -27,6 +27,11 @@ members = [
     "crates/referrals",
     "crates/agents_runtime",
     "crates/airdrop",
+    "crates/walkfwd",
+    "crates/alpha",
+    "crates/signals",
+    "crates/strategy",
+    "crates/backtest",
 ]
 
 # Full workspace will grow to 38 crates per

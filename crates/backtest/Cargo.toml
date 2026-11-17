@@ -1,0 +1,36 @@
+[package]
+name = "backtest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Replay and backtest of strategies and alphas on stored or fixture ticks, fee-aware. A research tool, not a reason to delay the full product build."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+storage = { path = "../storage" }
+decode = { path = "../decode" }
+strategy = { path = "../strategy" }
+sizing = { path = "../sizing" }
+portfolio = { path = "../portfolio" }
+positions = { path = "../positions" }
+policy = { path = "../policy" }
+ingest = { path = "../ingest" }
+# The one thing this crate's own `walk.rs` used to define itself now
+# lives in a shared, dependency-free crate so `alpha` never has to
+# depend on all of `backtest` just for it — see
+# plans/memetrader.md's 2026-11-17 design note.
+walkfwd = { path = "../walkfwd" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+
+[dev-dependencies]
+solana-sdk = "2"
+
+[lib]
+name = "backtest"
+path = "src/lib.rs"

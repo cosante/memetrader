@@ -1,0 +1,33 @@
+[package]
+name = "alpha"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Alpha research: feature building, label generation, experiment tracking, and published alpha candidates for the strategy engine. Research loop only — never signs, sends, or launches anything."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+storage = { path = "../storage" }
+ingest = { path = "../ingest" }
+decode = { path = "../decode" }
+# The one thing this crate used to need out of `backtest` (walk-forward
+# fold splitting for `ic.rs`) now lives in its own dependency-free crate
+# so `alpha` never has to depend on `backtest` at all — see
+# plans/memetrader.md's 2026-11-17 design note for why that edge existed
+# and why it was removed.
+walkfwd = { path = "../walkfwd" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+solana-sdk = "2"
+
+[lib]
+name = "alpha"
+path = "src/lib.rs"

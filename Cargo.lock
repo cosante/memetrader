@@ -109,6 +109,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
+name = "alpha"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "decode",
+ "ingest",
+ "logredact",
+ "serde",
+ "serde_json",
+ "solana-sdk",
+ "storage",
+ "thiserror 2.0.21",
+ "tracing",
+ "types",
+ "uuid",
+ "walkfwd",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -402,6 +421,29 @@ dependencies = [
  "sync_wrapper",
  "tower-layer",
  "tower-service",
+]
+
+[[package]]
+name = "backtest"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "decode",
+ "ingest",
+ "logredact",
+ "policy",
+ "portfolio",
+ "positions",
+ "serde",
+ "serde_json",
+ "sizing",
+ "solana-sdk",
+ "storage",
+ "strategy",
+ "thiserror 2.0.21",
+ "tracing",
+ "types",
+ "walkfwd",
 ]
 
 [[package]]
@@ -4052,6 +4094,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "signals"
+version = "0.1.0"
+dependencies = [
+ "alpha",
+ "chrono",
+ "logredact",
+ "policy",
+ "regex",
+ "serde",
+ "serde_json",
+ "storage",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml 0.8.23",
+ "tracing",
+ "types",
+]
+
+[[package]]
 name = "signature"
 version = "1.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6878,6 +6939,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "strategy"
+version = "0.1.0"
+dependencies = [
+ "alpha",
+ "chrono",
+ "decode",
+ "ingest",
+ "logredact",
+ "policy",
+ "portfolio",
+ "positions",
+ "risk",
+ "serde",
+ "serde_json",
+ "signals",
+ "sizing",
+ "solana-sdk",
+ "storage",
+ "thiserror 2.0.21",
+ "tracing",
+ "types",
+]
+
+[[package]]
 name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7629,6 +7714,14 @@ checksum = "29790946404f91d9c5d06f9874efddea1dc06c5efe94541a7d6863108e3a5e4b"
 dependencies = [
  "same-file",
  "winapi-util",
+]
+
+[[package]]
+name = "walkfwd"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
