@@ -1,0 +1,33 @@
+[package]
+name = "airdrop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Allowlisted airdrop and points campaigns under policy; no wash or Sybil helpers. A side option, never a budget — see README.md."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+storage = { path = "../storage" }
+ix = { path = "../ix" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+# Not in FP-31's named external-crate list, but needed for
+# `allowlist::FileSource` to parse the owner-edited campaign list —
+# same `toml`/`serde` convention `policy::FileSource`/
+# `referrals::codes::FileSource` already established.
+toml = "0.8"
+uuid = { version = "1", features = ["v4", "serde"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+# Test-only: builds fixture `types::Mint` values the same way
+# `positions`/`risk`'s own tests do.
+solana-sdk = "2"
+
+[lib]
+name = "airdrop"
+path = "src/lib.rs"
