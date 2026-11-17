@@ -1,0 +1,35 @@
+[package]
+name = "copy_trade"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "On-chain copy of allowlisted leader wallets: maps an observed leader swap straight into a sized, paper-mode trade intent. A default-off, policy-gated subscription module lets strangers pay to copy us in return; nothing in this crate wraps a terminal's private copy API."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+ingest = { path = "../ingest" }
+decode = { path = "../decode" }
+sizing = { path = "../sizing" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+
+[dev-dependencies]
+# This crate's own production code only ever takes an already-built
+# `sizing::Book<'_>` as an opaque parameter (see `map.rs`); its tests
+# build a real one, which is the one place `portfolio`/`positions`'
+# concrete, dependency-free-to-construct implementations
+# (`portfolio::DefaultPortfolio`, `positions::DefaultPositionManager`)
+# are needed.
+portfolio = { path = "../portfolio" }
+positions = { path = "../positions" }
+solana-sdk = "2"
+toml = "0.8"
+
+[lib]
+name = "copy_trade"
+path = "src/lib.rs"
