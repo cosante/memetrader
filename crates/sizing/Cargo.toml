@@ -1,0 +1,37 @@
+[package]
+name = "sizing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Position sizing and compounding: converts a signal into a size inside owner caps, with optional Kelly-like or fixed-fraction rules."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+portfolio = { path = "../portfolio" }
+positions = { path = "../positions" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", features = ["serde"] }
+# Not in FP-20's named external-crate list, but needed to log through
+# `logredact` wherever this crate logs (same convention `positions`'/
+# `portfolio`'s own Cargo.toml documents for the same reason); this
+# crate never reads or logs a key so it never needs `logredact`'s
+# redaction API directly, only the process-wide `RedactLayer` the
+# owning binary installs.
+tracing = "0.1"
+# Used by `kelly.rs`'s `KellyEstimate::edge_confidence`: a one-sided
+# normal-approximation confidence that a declared win rate is really
+# above 50% given its sample size, via `statrs::distribution::Normal` +
+# `ContinuousCDF`. A thin sample shrinks the applied Kelly fraction
+# instead of trusting a declared edge at face value.
+statrs = "0.17"
+
+[dev-dependencies]
+solana-sdk = "2"
+
+[lib]
+name = "sizing"
+path = "src/lib.rs"

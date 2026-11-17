@@ -21,6 +21,7 @@ members = [
     "crates/risk",
     "crates/positions",
     "crates/portfolio",
+    "crates/sizing",
 ]
 
 # Full workspace will grow to 38 crates per
