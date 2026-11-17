@@ -1,0 +1,28 @@
+[package]
+name = "monetization"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "All revenue lines in one ledger: trading P&L, creator fees, referrals, optional paid surfaces, farms. See README.md for the deviation from FP-29's own spec (no `launch` workspace dependency)."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+storage = { path = "../storage" }
+portfolio = { path = "../portfolio" }
+referrals = { path = "../referrals" }
+
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lib]
+name = "monetization"
+path = "src/lib.rs"
