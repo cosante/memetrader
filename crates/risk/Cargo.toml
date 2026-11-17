@@ -1,0 +1,51 @@
+[package]
+name = "risk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Rug, honeypot, authority, LP, and holder-concentration checks over a mint a strategy is considering. Advisory scores and a structured explanation that strategies use; not a hidden hard gate unless the owner configures one via policy_hook."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+rpc = { path = "../rpc" }
+decode = { path = "../decode" }
+simulate = { path = "../simulate" }
+storage = { path = "../storage" }
+solana-sdk = "2"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1"
+async-trait = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+# Not in FP-16's named external-crate list, but required for `holders.rs`
+# to decode real SPL Token Account bytes via the official `Pack::unpack`
+# rather than hand-rolling the 165-byte layout — same convention `decode`'s
+# own `token.rs` already established for mint accounts.
+spl-token = { version = "9", features = ["no-entrypoint"] }
+solana-program-pack = "3"
+# `rpc::AccountFetcher` returns already-base64-encoded account data
+# (`AccountData::data_base64`); nothing upstream of this crate decodes it
+# yet (`ingest`'s own `poll.rs` doc comment says so explicitly), so this
+# crate is the first real consumer and owns the base64 step itself.
+base64 = "0.22"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tempfile = "3"
+# Test-only: `tests/authority_fixture.rs` builds a real `spl_token::state::Mint`
+# via the official `Pack`, which needs `spl_token`'s own `Pubkey`/`COption`
+# types directly (not `solana_sdk::pubkey::Pubkey`) — same version `decode`'s
+# own `token.rs` pins for the same reason (see that crate's Cargo.toml).
+solana-pubkey = "3"
+solana-program-option = "3"
+# Test-only: `tests/honeypot_wired.rs` hand-builds a pump.fun `TradeEvent`
+# log line the same way `decode::pump_events`'s own fixtures do, to
+# independently verify this crate's honeypot wiring against a real
+# decoded event rather than a mocked `simulate` verdict.
+sha2 = "0.10"
+
+[lib]
+name = "risk"
+path = "src/lib.rs"

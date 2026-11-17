@@ -3429,6 +3429,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "risk"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "decode",
+ "logredact",
+ "rpc",
+ "serde",
+ "sha2 0.10.9",
+ "simulate",
+ "solana-program-option 3.1.0",
+ "solana-program-pack 3.1.0",
+ "solana-pubkey 3.0.0",
+ "solana-sdk",
+ "spl-token",
+ "storage",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "types",
+]
+
+[[package]]
 name = "rpc"
 version = "0.1.0"
 dependencies = [
