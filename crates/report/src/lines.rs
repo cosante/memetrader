@@ -52,11 +52,22 @@ pub fn build_lines_section(
             booked_usd_micros: types::UsdMicros::ZERO,
             entry_count: 0,
         });
-        entry.expected_usd_micros = (entry.expected_usd_micros + row.expected_usd_micros)
-            .unwrap_or(entry.expected_usd_micros);
-        if let Some(booked) = row.booked_usd_micros {
-            entry.booked_usd_micros =
-                (entry.booked_usd_micros + booked).unwrap_or(entry.booked_usd_micros);
+        match row.booked_usd_micros {
+            // A pure expectation row (never yet confirmed): count its
+            // expected amount once.
+            None => {
+                entry.expected_usd_micros = (entry.expected_usd_micros + row.expected_usd_micros)
+                    .unwrap_or(entry.expected_usd_micros);
+            }
+            // A booking-confirmation row (per `monetization::DefaultLedger::book`,
+            // this echoes the same `expected_usd_micros` its original
+            // expectation row already carried) — count only the booked
+            // amount here, or the line's "expected" total would double
+            // count every confirmed figure.
+            Some(booked) => {
+                entry.booked_usd_micros =
+                    (entry.booked_usd_micros + booked).unwrap_or(entry.booked_usd_micros);
+            }
         }
         entry.entry_count += 1;
     }
@@ -143,5 +154,30 @@ mod tests {
         let creator_fees = totals.iter().find(|t| t.line == Line::CreatorFees).unwrap();
         assert_eq!(creator_fees.expected_usd_micros, types::UsdMicros(500_000));
         assert_eq!(creator_fees.entry_count, 1);
+    }
+
+    #[test]
+    fn booking_an_expected_entry_never_double_counts_the_expected_total() {
+        // Regression test for a real bug this task's own paper-run
+        // demo surfaced: `monetization::DefaultLedger::book` writes a
+        // *second* row that echoes the original row's
+        // `expected_usd_micros` (so that row stays self-describing on
+        // its own) — summing every row's `expected_usd_micros`
+        // unconditionally doubled the line's expected total the
+        // moment it was booked.
+        use monetization::Ledger;
+        let (_dir, db) = open_store();
+        let ledger = monetization::DefaultLedger::new(&db);
+        let flags = policy::MonetizationFlags::default();
+        let entry = ledger
+            .record_expected(Line::TradingPnl, types::UsdMicros(1_000_000), &flags)
+            .unwrap();
+        ledger.book(&entry, types::UsdMicros(1_000_000)).unwrap();
+
+        let totals = build_lines_section(&db, Utc::now() - chrono::Duration::minutes(1)).unwrap();
+        let trading = totals.iter().find(|t| t.line == Line::TradingPnl).unwrap();
+        assert_eq!(trading.expected_usd_micros, types::UsdMicros(1_000_000));
+        assert_eq!(trading.booked_usd_micros, types::UsdMicros(1_000_000));
+        assert_eq!(trading.entry_count, 2);
     }
 }
