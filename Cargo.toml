@@ -17,6 +17,7 @@ members = [
     "crates/evalkit",
     "crates/ix",
     "crates/lander",
+    "crates/cxx_hotpath",
 ]
 
 # Full workspace will grow to 38 crates per

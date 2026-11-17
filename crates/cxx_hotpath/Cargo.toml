@@ -1,0 +1,57 @@
+[package]
+name = "cxx_hotpath"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Optional C++ hot paths via cxx: TPU send of already-signed bytes, shred/geyser frame decode, SIMD tick batching. Never sees keys."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+# The cxx crate itself is a workspace dep regardless of the `native`
+# feature: `src/bridge.rs`'s `#[cxx::bridge]` module (and its generated
+# `cxx::CxxString`/`cxx::type_id!` plumbing) only compiles under
+# `#[cfg(feature = "native")]` — see `src/lib.rs` — but the dependency
+# itself is cheap (no C++ is touched) and small, so it is not worth a
+# second optional-dependency layer on top of the feature gate.
+cxx = "1"
+thiserror = "2"
+bytes = "1"
+# Not in the FP-15 spec's named external-crate list, but small,
+# ubiquitous across this workspace (every other networked/logging
+# crate here already depends on it — `rpc`, `ingest`, `lander`, ...),
+# and is how this crate honors its own "wire logging through
+# `logredact` wherever this crate logs" instruction: `logredact::install`
+# (called once by whichever binary embeds this crate) redacts every
+# `tracing` line process-wide, so logging here means `tracing::*!`
+# macros, never `println!`/`eprintln!`. Same precedent as `types`
+# (FP-01) adding `sha2` for `hash.rs` though it was not in that crate's
+# spec's named list either.
+tracing = "0.1"
+
+[build-dependencies]
+# `cxx-build` is only actually invoked by `build.rs` when the `native`
+# feature is set (checked via `CARGO_FEATURE_NATIVE`); listing it as a
+# plain (non-optional) build-dependency is fine because `cxx-build`
+# itself has no C++-toolchain cost at *its own* build time — only the
+# `cxx_build::bridge(..).compile(..)` call inside `build.rs` touches a
+# C++ compiler, and that call is behind the same feature check.
+cxx-build = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+default = []
+# Compiles and statically links the real C++ sources under `cpp/` via
+# `cxx_build` (see `build.rs`), and compiles `src/bridge.rs`'s
+# `#[cxx::bridge]` module (see `src/lib.rs`). Off by default so
+# `cargo build/test/clippy` across the whole workspace never requires a
+# C++ toolchain. Turn on explicitly with `cargo test -p cxx_hotpath
+# --features native` to build and exercise the real hot path.
+native = []
+
+[lib]
+name = "cxx_hotpath"
+path = "src/lib.rs"
