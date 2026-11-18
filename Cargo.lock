@@ -3014,6 +3014,24 @@ dependencies = [
 
 [[package]]
 name = "notify"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "kill",
+ "logredact",
+ "policy",
+ "report",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "types",
+ "uuid",
+]
+
+[[package]]
+name = "notify"
 version = "7.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c533b4c39709f9ba5005d8002048266593c1cfaf3c5f0739d5b8ab0c6c504009"
@@ -3447,7 +3465,7 @@ name = "policy"
 version = "0.1.0"
 dependencies = [
  "logredact",
- "notify",
+ "notify 7.0.0",
  "serde",
  "thiserror 2.0.21",
  "toml 0.8.23",

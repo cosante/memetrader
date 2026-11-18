@@ -1,0 +1,35 @@
+[package]
+name = "notify"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Owner notifications on kill trips, anomaly halts, and daily reports. Local file channel always; email channel owner-gated and structurally incapable of sending (no transport dependency). No Cosante or public posting here."
+
+[dependencies]
+types = { path = "../types" }
+logredact = { path = "../logredact" }
+policy = { path = "../policy" }
+kill = { path = "../kill" }
+report = { path = "../report" }
+
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+tracing = "0.1"
+# `tokio` is listed in the FP-38 spec's external-crate set, but this
+# crate's notice path is fully synchronous (one local file write, one
+# honestly-no-op email check, no background task) — same reasoning
+# `kill`'s and `agents_runtime`'s own Cargo.tomls already give for
+# omitting it. Omitted entirely; a real future transport (if the owner
+# ever wires one into `email.rs`) can depend on it without this crate's
+# current public API changing.
+
+[dev-dependencies]
+tempfile = "3"
+
+[lib]
+name = "notify"
+path = "src/lib.rs"
