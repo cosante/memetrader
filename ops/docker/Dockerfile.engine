@@ -1,0 +1,31 @@
+# Optional container for the non-signer components (mcp_server, api,
+# cli/report). No cloud requirement for v1 — this exists for the owner
+# who wants an isolated dev container, not as a deploy target this
+# workspace depends on. The signer is deliberately NOT in this image;
+# see Dockerfile.signer and compose.yaml's comment on why they are two
+# separate images with two separate trust boundaries.
+FROM rust:1-slim-bookworm AS build
+WORKDIR /src
+COPY . .
+# Build only the binaries this image actually runs — not the signer,
+# not the test/fuzz/bench targets.
+RUN cargo build --release -p mcp_server -p api -p cli -p report
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+RUN useradd --system --create-home --home-dir /home/memetrader memetrader
+WORKDIR /opt/memetrader
+COPY --from=build /src/target/release/memetrader-mcp /opt/memetrader/bin/memetrader-mcp
+COPY --from=build /src/target/release/memetrader-api /opt/memetrader/bin/memetrader-api
+COPY --from=build /src/target/release/memetrader /opt/memetrader/bin/memetrader
+COPY crates/evalkit/testdata /opt/memetrader/crates/evalkit/testdata
+RUN mkdir -p /opt/memetrader/data && chown -R memetrader:memetrader /opt/memetrader
+USER memetrader
+ENV MEMETRADER_DB_PATH=/opt/memetrader/data/memetrader.redb
+ENV MEMETRADER_API_BIND=127.0.0.1:8089
+# No EXPOSE: the api binds 127.0.0.1 inside the container by design;
+# compose.yaml maps that loopback port to the host's own loopback
+# only, never 0.0.0.0.
+ENTRYPOINT ["/opt/memetrader/bin/memetrader-api"]

@@ -1,0 +1,13 @@
+[Unit]
+Description=memetrader daily report (oneshot, triggered by memetrader-report.timer)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/memetrader
+ExecStart=/opt/memetrader/bin/memetrader report today --out-dir /opt/memetrader/data/reports
+Environment=MEMETRADER_DB_PATH=/opt/memetrader/data/memetrader.redb
+Environment=MEMETRADER_POLICY_PATH=/opt/memetrader/POLICY.toml
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/memetrader/data

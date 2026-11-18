@@ -1,0 +1,43 @@
+[Unit]
+Description=memetrader signer (keystore unlock + local-socket signing)
+# Everything else waits on this unit's socket; it does not wait on
+# anything else in this workspace.
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/memetrader
+ExecStart=/opt/memetrader/bin/memetrader-signer
+# The passphrase must reach the process as an already-open file
+# descriptor, never a literal env value or CLI arg. LoadCredential=
+# below is systemd's own mechanism for that: it exposes the credential
+# as a 0400 root-owned file under $CREDENTIALS_DIRECTORY at start, and
+# the owner's own wrapper (not shipped here — owner-provided) re-opens
+# it onto the fd named by KEYSTORE_PASSPHRASE_FD before exec. This unit
+# intentionally does NOT set KEYSTORE_PASSPHRASE_FD itself: without an
+# owner-provided ExecStartPre shim to open the credential file onto a
+# concrete fd number, the binary falls back to reading stdin, so
+# running this unit non-interactively will fail fast at startup until
+# the owner wires that shim — fail-fast-on-missing-passphrase is the
+# correct default, not a bug to work around with a baked-in secret.
+LoadCredential=keystore-passphrase:/etc/memetrader/keystore-passphrase
+Environment=KEYSTORE_PATH=/opt/memetrader/data/keystore.json
+Environment=SIGNER_SOCKET_PATH=/opt/memetrader/data/signer.sock
+Environment=MEMETRADER_KILL_PATH=/opt/memetrader/data/KILL
+# Allowed on-chain programs this signer may sign for. Empty by default
+# upstream (signer denies every request until set) — the owner sets
+# the real allowlist in /etc/memetrader/signer.env, not here.
+EnvironmentFile=-/etc/memetrader/signer.env
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/memetrader/data
+# Never reachable off-box: this unit opens a Unix socket under
+# /opt/memetrader/data, never a TCP port, and PrivateNetwork is not
+# needed for a socket-only process, but kept explicit anyway.
+PrivateNetwork=false
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+# logrotate config for file-based logs produced by ops/scripts/start-all.sh
+# (logs/*.log). The systemd units in ops/systemd/ do NOT write here by
+# default — they inherit systemd's own StandardOutput=journal, and
+# `journalctl`/`journald`'s own rotation (see `/etc/systemd/journald.conf`)
+# governs those instead; this config exists for the dev/non-systemd path
+# and for any owner who redirects a unit's output to a file via a
+# StandardOutput=append:/path override.
+#
+# `logredact` (crate `logredact`, every binary here installs it first
+# thing in `main()`) already strips secret-shaped substrings before a
+# line is ever written — this file only controls retention/size, it
+# does not change what content ends up on disk. Logs still never leave
+# this box by default: no entry here ships anything off-box.
+/opt/memetrader/logs/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    create 0640 memetrader memetrader
+}

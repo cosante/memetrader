@@ -1,0 +1,31 @@
+# Optional signer image. Deliberately separate from Dockerfile.engine:
+# the signer is the only process in this workspace that ever unlocks a
+# key, so it gets its own smaller image, its own non-root user, and
+# (in compose.yaml) its own volume mount and no published ports at
+# all. Keys are mounted at runtime, never baked into a layer — this
+# Dockerfile does not COPY any keystore file, and the owner's compose
+# override must not either.
+FROM rust:1-slim-bookworm AS build
+WORKDIR /src
+COPY . .
+RUN cargo build --release -p signer
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+RUN useradd --system --create-home --home-dir /home/memetrader memetrader
+WORKDIR /opt/memetrader
+COPY --from=build /src/target/release/memetrader-signer /opt/memetrader/bin/memetrader-signer
+RUN mkdir -p /opt/memetrader/data && chown -R memetrader:memetrader /opt/memetrader
+USER memetrader
+ENV KEYSTORE_PATH=/opt/memetrader/data/keystore.json
+ENV SIGNER_SOCKET_PATH=/opt/memetrader/data/signer.sock
+ENV MEMETRADER_KILL_PATH=/opt/memetrader/data/KILL
+# No EXPOSE and no network at all in compose.yaml: this process talks
+# over a Unix socket under a bind-mounted volume, never a TCP port.
+# The passphrase is NOT an env var here — it must reach this process
+# via KEYSTORE_PASSPHRASE_FD (an already-open fd) or interactive
+# stdin; `docker run -i` + a piped passphrase, or a `compose run`
+# invocation the owner runs by hand, not a baked secret.
+ENTRYPOINT ["/opt/memetrader/bin/memetrader-signer"]

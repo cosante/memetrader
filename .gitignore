@@ -8,3 +8,6 @@ data/
 !data/.gitkeep
 POLICY.local.toml
 .gstack/
+# ops/scripts/start-all.sh's dev log output (FP-41) — real process logs,
+# never tracked, same convention as data/.
+logs/

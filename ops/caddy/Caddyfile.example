@@ -1,0 +1,24 @@
+# Optional local TLS in front of apps/dashboard (FP-40, not yet
+# built as of FP-41 — see plans/memetrader.md's own stated priority
+# order) or memetrader-api, for the owner who wants https://localhost
+# in a browser instead of a bare http://127.0.0.1 port. `localhost`
+# only: this file never names a public domain, and nothing here tells
+# Caddy to obtain a public ACME cert or bind a non-loopback interface.
+# Copy to Caddyfile and run `caddy run --config ops/caddy/Caddyfile`
+# only after copying — this .example file is not auto-loaded.
+
+https://localhost:8443 {
+	tls internal
+
+	# memetrader-api: local-agent-token-gated JSON. /health needs no
+	# token; every /v1/* route still requires the same
+	# `Authorization: Bearer <MEMETRADER_API_TOKEN>` header Caddy does
+	# not add or strip — it is a pass-through proxy here, not an auth
+	# layer. Do not rely on this Caddyfile alone for access control.
+	reverse_proxy /v1/* 127.0.0.1:8089
+	reverse_proxy /health 127.0.0.1:8089
+
+	# apps/dashboard (FP-40), once built, would bind its own localhost
+	# port — placeholder target, update the port once that crate ships.
+	reverse_proxy /* 127.0.0.1:8090
+}

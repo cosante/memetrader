@@ -1,0 +1,39 @@
+# Optional local alerts. Only one rule here is real against what
+# scrape.example.yml can actually collect today (a blackbox /health
+# probe) — the rest are written against the metric names
+# `rpc::metrics::EndpointMetricsSnapshot` would produce once a real
+# `/metrics` exporter route exists (see scrape.example.yml's own
+# comment), kept here as the ready-to-enable shape rather than
+# invented numbers this file pretends are already live.
+
+groups:
+  - name: memetrader-real
+    rules:
+      - alert: MemetraderApiDown
+        expr: probe_success{instance="http://127.0.0.1:8089/health"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "memetrader-api /health probe failing"
+          description: "ops/scripts/health.sh's api section would also show this unreachable. Check logs/api.log or the memetrader-api systemd unit's journal."
+
+  - name: memetrader-future-once-metrics-exporter-exists
+    rules:
+      - alert: MemetraderRpcFailureRateHigh
+        expr: rate(memetrader_rpc_failures_total[5m]) / rate(memetrader_rpc_requests_total[5m]) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RPC endpoint failure rate > 10% over 5m"
+          description: "Mirrors rpc::metrics::EndpointMetricsSnapshot::failure_rate(). Not collectable until a /metrics route exports these counters — see scrape.example.yml."
+
+      - alert: MemetraderKillSwitchTripped
+        expr: memetrader_kill_switch_tripped == 1
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "kill switch is tripped"
+          description: "Run ops/scripts/health.sh or ./target/release/memetrader-kill status for the reason, then see ops/runbooks/incident.md. Not collectable as a metric yet — poll via health.sh/memetrader-kill status until an exporter exists."

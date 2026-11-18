@@ -1,0 +1,36 @@
+# Optional local scrape config. HONEST GAP, stated up front: no binary
+# in this workspace exposes a `/metrics` Prometheus endpoint yet.
+# `rpc::metrics::EndpointMetricsSnapshot` (crates/rpc/src/metrics.rs)
+# already tracks the real per-endpoint counters this file's own
+# `alerts.example.yml` wants to alert on — its own module doc comment
+# says it is "the stable shape [a] report crate will eventually read",
+# in-process only, not yet served over HTTP by `api` or anything else.
+#
+# Until that exporter route exists, the only thing this scrape config
+# can honestly point Prometheus at is `memetrader-api`'s real `/health`
+# endpoint via the `blackbox_exporter`'s HTTP probe module — "is the
+# process up and answering", not real P&L/lag metrics. Swap the
+# `blackbox` job below for a direct `/metrics` job once `api` (or a
+# future `ops`-owned sidecar) exposes `rpc::metrics`'s counters.
+
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  - job_name: memetrader-api-health
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+      target: ["http://127.0.0.1:8089/health"]
+    static_configs:
+      - targets: ["127.0.0.1:9115"]  # blackbox_exporter, run separately; not started by this tree
+    relabel_configs:
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115
+
+  # Not yet real — placeholder for when a `/metrics` route exists.
+  # - job_name: memetrader-api
+  #   static_configs:
+  #     - targets: ["127.0.0.1:8089"]

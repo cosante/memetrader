@@ -1,0 +1,29 @@
+[Unit]
+Description=memetrader local HTTP API (read-mostly twin of the MCP tools)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/memetrader
+ExecStart=/opt/memetrader/bin/memetrader-api
+# Binds 127.0.0.1 by default inside the binary itself even with no env
+# set at all; MEMETRADER_API_BIND is kept explicit here so a reviewer
+# of this unit file does not have to go read the binary's source to
+# confirm it never listens on a public interface.
+Environment=MEMETRADER_API_BIND=127.0.0.1:8089
+Environment=MEMETRADER_DB_PATH=/opt/memetrader/data/memetrader.redb
+Environment=MEMETRADER_POLICY_PATH=/opt/memetrader/POLICY.toml
+# Per-agent bearer token for every /v1/* route (not /health). Generated
+# fresh on each start if unset — set it here via an EnvironmentFile the
+# owner edits, never a literal in this tracked unit file, so the token
+# survives a restart.
+EnvironmentFile=-/etc/memetrader/api.env
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/memetrader/data
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

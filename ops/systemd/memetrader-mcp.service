@@ -1,0 +1,26 @@
+[Unit]
+Description=memetrader MCP server (stdio JSON-RPC)
+After=network.target
+
+[Service]
+# `memetrader-mcp` is a stdio server: one newline-delimited JSON-RPC
+# request per stdin line, one response per stdout line. It has no
+# socket/port of its own — running it as a long-lived systemd unit
+# only makes sense paired with a FIFO or a supervising wrapper that
+# feeds it requests; agents that spawn it directly (the normal path)
+# do not need this unit at all. Kept for the box case where the owner
+# wants it supervised anyway (e.g. behind `socat`); see ExecStart.
+Type=simple
+WorkingDirectory=/opt/memetrader
+ExecStart=/usr/bin/socat UNIX-LISTEN:/opt/memetrader/data/mcp.sock,fork,unlink-early EXEC:/opt/memetrader/bin/memetrader-mcp
+Environment=MEMETRADER_DB_PATH=/opt/memetrader/data/memetrader.redb
+Environment=MEMETRADER_POLICY_PATH=/opt/memetrader/POLICY.toml
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/memetrader/data
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

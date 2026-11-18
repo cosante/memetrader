@@ -1,0 +1,51 @@
+# Local compose for dev/box use. No service here publishes a port to
+# 0.0.0.0 — `api`'s 8089 maps loopback-to-loopback only, and `signer`
+# publishes no port at all (Unix socket over a shared volume). Running
+# `docker compose -f ops/docker/compose.yaml up` is optional; nothing
+# in this workspace requires a container.
+services:
+  signer:
+    build:
+      context: ../..
+      dockerfile: ops/docker/Dockerfile.signer
+    volumes:
+      - memetrader-data:/opt/memetrader/data
+    # No `ports:` key at all — the signer socket lives only inside
+    # `memetrader-data`, shared with `mcp` below via the same volume.
+    # The owner must still pipe a real passphrase in, e.g.:
+    #   docker compose -f ops/docker/compose.yaml run --rm -i signer < /dev/stdin
+    # This compose file does not and cannot supply one.
+    stdin_open: true
+    restart: "no"
+
+  mcp:
+    build:
+      context: ../..
+      dockerfile: ops/docker/Dockerfile.engine
+    entrypoint: ["/opt/memetrader/bin/memetrader-mcp"]
+    volumes:
+      - memetrader-data:/opt/memetrader/data
+    stdin_open: true
+    depends_on:
+      - signer
+
+  api:
+    build:
+      context: ../..
+      dockerfile: ops/docker/Dockerfile.engine
+    entrypoint: ["/opt/memetrader/bin/memetrader-api"]
+    environment:
+      MEMETRADER_API_BIND: 0.0.0.0:8089
+    # Mapped host:container — the *host* side (127.0.0.1:8089) is what
+    # keeps this off the public internet; container-side must bind
+    # 0.0.0.0 for Docker's own port mapping to reach it at all, same
+    # as any containerized loopback-only service.
+    ports:
+      - "127.0.0.1:8089:8089"
+    volumes:
+      - memetrader-data:/opt/memetrader/data
+    depends_on:
+      - signer
+
+volumes:
+  memetrader-data:

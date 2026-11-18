@@ -1,0 +1,13 @@
+[Unit]
+Description=Run memetrader-report.service once a day, Europe/Istanbul
+
+[Timer]
+# 06:00 Europe/Istanbul. systemd timers evaluate OnCalendar against
+# the unit's own configured timezone, not the host's default, so this
+# holds even on a box provisioned with a different TZ.
+OnCalendar=*-*-* 06:00:00 Europe/Istanbul
+Persistent=true
+Unit=memetrader-report.service
+
+[Install]
+WantedBy=timers.target

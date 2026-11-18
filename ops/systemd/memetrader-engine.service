@@ -1,0 +1,24 @@
+[Unit]
+Description=memetrader ingest+engine run (one paper pass, exits)
+# There is no long-running "engine" daemon crate in this workspace yet
+# (see ops/README.md's table) — `cli paper` is the real, already-built
+# substitute: it loads a tick fixture, replays strategies through the
+# real backtest/papertrade fill engine, ranks them, books the winner's
+# P&L, writes a daily report, and proposes (never sends) a Cosante
+# draft, then exits. This unit is intentionally `Type=oneshot`; run it
+# directly (`systemctl start memetrader-engine`) or wrap it in its own
+# `.timer` the same way `memetrader-report.timer` wraps the report
+# unit, rather than faking a forever-loop around a command that is
+# designed to run once and finish.
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/memetrader
+ExecStart=/opt/memetrader/bin/memetrader paper --fixture /opt/memetrader/crates/evalkit/testdata/ticks_pump_dump.jsonl --out-dir /opt/memetrader/data/reports
+Environment=MEMETRADER_DB_PATH=/opt/memetrader/data/memetrader.redb
+Environment=MEMETRADER_POLICY_PATH=/opt/memetrader/POLICY.toml
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/memetrader/data
