@@ -13,39 +13,8 @@
 use std::time::Duration;
 
 use chrono::Utc;
-use papertrade::{AccountView, CostModel, MarketTick, PaperEngine, Strategy, StrategyAction};
+use papertrade::{CostModel, PaperEngine, SimpleLiveMomentum};
 use types::{UsdMicros, Venue};
-
-/// Buys a small fixed fraction of cash the first time price rises versus
-/// the previous tick, otherwise holds. Deliberately simple — this is a
-/// smoke test for the plumbing, not a strategy worth trading.
-struct NaiveMomentum {
-    last_price_usd: Option<f64>,
-}
-
-impl Strategy for NaiveMomentum {
-    fn name(&self) -> &str {
-        "naive_momentum_smoke"
-    }
-
-    fn on_tick(&mut self, tick: &MarketTick, account: &AccountView) -> StrategyAction {
-        let action = match self.last_price_usd {
-            Some(prev) if tick.price_usd > prev && account.position_token_amount == 0 => {
-                StrategyAction::Buy {
-                    fraction_of_cash: 0.1,
-                }
-            }
-            Some(prev) if tick.price_usd < prev && account.position_token_amount > 0 => {
-                StrategyAction::Sell {
-                    fraction_of_position: 1.0,
-                }
-            }
-            _ => StrategyAction::Hold,
-        };
-        self.last_price_usd = Some(tick.price_usd);
-        action
-    }
-}
 
 #[tokio::main]
 async fn main() {
@@ -62,9 +31,7 @@ async fn main() {
 
     let feed = papertrade::JupiterPriceFeed::new();
     let mut engine = PaperEngine::new(
-        NaiveMomentum {
-            last_price_usd: None,
-        },
+        SimpleLiveMomentum::new(0.1),
         Venue::Jupiter,
         UsdMicros::from_usd(1_000.0).expect("valid starting cash"),
         CostModel::conservative_default(),

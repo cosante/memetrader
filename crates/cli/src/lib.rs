@@ -109,6 +109,15 @@ mod tests {
             vec!["memetrader", "research", "list"],
             vec!["memetrader", "report", "path"],
             vec!["memetrader", "paper"],
+            vec![
+                "memetrader",
+                "paper",
+                "--live",
+                "--ticks",
+                "2",
+                "--interval-secs",
+                "1",
+            ],
         ] {
             Cli::try_parse_from(args.clone())
                 .unwrap_or_else(|e| panic!("{args:?} failed to parse: {e}"));

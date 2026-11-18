@@ -1,9 +1,8 @@
-//! `paper`: one command that runs the whole engine end to end in
-//! paper mode against replayed tick data. Not part of FP-36's own
-//! named subcommand list (`trade`/`research`/`report`) — added for
-//! this session's own explicit ask. Every step below is a real call
-//! into an already-shipped, already-tested crate; nothing here is
-//! simulated by this command itself.
+//! The original `paper` run: loads a recorded tick fixture and replays
+//! it through the real engine. Not part of FP-36's own named subcommand
+//! list (`trade`/`research`/`report`) — added for an earlier session's
+//! explicit ask. Every step below is a real call into an already-shipped,
+//! already-tested crate; nothing here is simulated by this module itself.
 //!
 //! Pipeline: load a recorded tick fixture (`evalkit::load_ticks_file`)
 //! -> replay two real strategies through `evalkit::run_backtest`
@@ -14,26 +13,16 @@
 //! propose (never send) a Cosante educational draft summarizing the
 //! run via `social::Poster`. Zero network, zero keys, zero real
 //! trades anywhere in this path.
-
-use clap::Args;
+//!
+//! See `super::live` for the sibling live-ingest path (`paper --live`).
 
 use mcp_server::McpServer;
 use report::Reporter;
 use social::Poster;
 
-#[derive(Debug, Args)]
-pub struct PaperArgs {
-    /// Defaults to the bundled pump-and-dump fixture every prior
-    /// session already proved this engine against.
-    #[arg(long, default_value = "crates/evalkit/testdata/ticks_pump_dump.jsonl")]
-    pub fixture: String,
-    #[arg(long, default_value = "./data/reports")]
-    pub out_dir: String,
-    #[arg(long, default_value_t = 1_000.0)]
-    pub starting_cash_usd: f64,
-}
+use super::PaperArgs;
 
-pub fn run(args: PaperArgs, server: &McpServer) -> serde_json::Value {
+pub fn run(args: &PaperArgs, server: &McpServer) -> serde_json::Value {
     let ticks = match evalkit::load_ticks_file(&args.fixture) {
         Ok(t) => t,
         Err(e) => {
@@ -149,6 +138,7 @@ pub fn run(args: PaperArgs, server: &McpServer) -> serde_json::Value {
 
     serde_json::json!({
         "ok": true,
+        "mode": "fixture",
         "fixture": args.fixture,
         "ticks_loaded": ticks.len(),
         "per_strategy": per_strategy,

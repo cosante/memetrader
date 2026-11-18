@@ -30,4 +30,4 @@ pub use costs::{CostModel, FillOutcome};
 pub use engine::PaperEngine;
 pub use error::{PaperError, PaperResult};
 pub use feed::{FixtureFeed, JupiterPriceFeed, MarketTick, PriceFeed};
-pub use strategy::{AccountView, Strategy, StrategyAction};
+pub use strategy::{AccountView, SimpleLiveMomentum, Strategy, StrategyAction};

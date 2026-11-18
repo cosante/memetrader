@@ -49,6 +49,52 @@ pub trait Strategy: Send {
     fn on_tick(&mut self, tick: &MarketTick, account: &AccountView) -> StrategyAction;
 }
 
+/// Buys a small fixed fraction of cash the first time price rises versus
+/// the previous tick (and nothing is held yet), sells the whole position
+/// the first time price falls versus the previous tick. Deliberately
+/// simple — this exists to exercise the real tick -> strategy -> fill
+/// plumbing against a live feed, not as a strategy worth trading real
+/// money on. Shared by `papertrade`'s own `live_smoke` example and by
+/// `cli`'s `paper --live` subcommand so the two never drift into two
+/// slightly different copies of the same logic.
+pub struct SimpleLiveMomentum {
+    last_price_usd: Option<f64>,
+    buy_fraction_of_cash: f64,
+}
+
+impl SimpleLiveMomentum {
+    pub fn new(buy_fraction_of_cash: f64) -> Self {
+        Self {
+            last_price_usd: None,
+            buy_fraction_of_cash,
+        }
+    }
+}
+
+impl Strategy for SimpleLiveMomentum {
+    fn name(&self) -> &str {
+        "simple_live_momentum"
+    }
+
+    fn on_tick(&mut self, tick: &MarketTick, account: &AccountView) -> StrategyAction {
+        let action = match self.last_price_usd {
+            Some(prev) if tick.price_usd > prev && account.position_token_amount == 0 => {
+                StrategyAction::Buy {
+                    fraction_of_cash: self.buy_fraction_of_cash,
+                }
+            }
+            Some(prev) if tick.price_usd < prev && account.position_token_amount > 0 => {
+                StrategyAction::Sell {
+                    fraction_of_position: 1.0,
+                }
+            }
+            _ => StrategyAction::Hold,
+        };
+        self.last_price_usd = Some(tick.price_usd);
+        action
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,5 +126,64 @@ mod tests {
         };
         assert_eq!(s.on_tick(&tick, &view), StrategyAction::Hold);
         assert_eq!(s.name(), "always_hold");
+    }
+
+    fn view_with_position(position_token_amount: u64, last_price_usd: f64) -> AccountView {
+        AccountView {
+            cash_usd_micros: UsdMicros(0),
+            position_token_amount,
+            position_avg_entry_usd: 0.0,
+            last_price_usd,
+            as_of: Utc::now(),
+        }
+    }
+
+    fn tick(price_usd: f64) -> MarketTick {
+        MarketTick {
+            mint: "Mint".into(),
+            price_usd,
+            observed_at: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn simple_live_momentum_holds_on_the_first_tick() {
+        let mut s = SimpleLiveMomentum::new(0.1);
+        let action = s.on_tick(&tick(1.0), &view_with_position(0, 1.0));
+        assert_eq!(action, StrategyAction::Hold);
+    }
+
+    #[test]
+    fn simple_live_momentum_buys_on_a_rise_with_no_position() {
+        let mut s = SimpleLiveMomentum::new(0.25);
+        let _ = s.on_tick(&tick(1.0), &view_with_position(0, 1.0));
+        let action = s.on_tick(&tick(1.1), &view_with_position(0, 1.0));
+        assert_eq!(
+            action,
+            StrategyAction::Buy {
+                fraction_of_cash: 0.25
+            }
+        );
+    }
+
+    #[test]
+    fn simple_live_momentum_sells_on_a_fall_while_holding() {
+        let mut s = SimpleLiveMomentum::new(0.1);
+        let _ = s.on_tick(&tick(1.1), &view_with_position(5, 1.1));
+        let action = s.on_tick(&tick(1.0), &view_with_position(5, 1.1));
+        assert_eq!(
+            action,
+            StrategyAction::Sell {
+                fraction_of_position: 1.0
+            }
+        );
+    }
+
+    #[test]
+    fn simple_live_momentum_holds_on_a_rise_while_already_holding() {
+        let mut s = SimpleLiveMomentum::new(0.1);
+        let _ = s.on_tick(&tick(1.0), &view_with_position(5, 1.0));
+        let action = s.on_tick(&tick(1.1), &view_with_position(5, 1.0));
+        assert_eq!(action, StrategyAction::Hold);
     }
 }

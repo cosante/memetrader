@@ -34,7 +34,7 @@ clap = { version = "4", features = ["derive"] }
 solana-pubkey = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 thiserror = "2"
 chrono = { version = "0.4", features = ["serde"] }
 

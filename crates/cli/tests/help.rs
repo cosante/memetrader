@@ -28,6 +28,17 @@ fn trade_execute_help_shows_a_dry_run_flag_defaulting_true() {
 }
 
 #[test]
+fn paper_help_shows_the_live_flag() {
+    let mut cmd = Cli::command();
+    let paper = cmd
+        .find_subcommand_mut("paper")
+        .expect("paper subcommand exists");
+    let help = paper.render_long_help().to_string();
+    assert!(help.contains("--live"));
+    assert!(help.contains("--mint"));
+}
+
+#[test]
 fn research_promote_help_shows_a_dry_run_flag() {
     let mut cmd = Cli::command();
     let promote = cmd

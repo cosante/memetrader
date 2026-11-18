@@ -44,6 +44,52 @@ This subcommand is not part of FP-36's own named subcommand list
 (`trade`/`research`/`report`) — added for this session's own explicit
 ask ("one command runs the whole engine end to end in paper mode").
 
+## The one-command **live** paper run
+
+```
+cargo run -p cli -- paper --live
+```
+
+Same end-to-end pipeline as above, except step 1 ingests **real public
+market data over a real window of wall-clock time** instead of
+replaying a file:
+
+1. Polls `papertrade::JupiterPriceFeed` (`https://api.jup.ag/price/v3`,
+   a plain keyless GET — free, no signup, no paid endpoint) for a real
+   mint (`--mint`, defaults to wrapped SOL — deep liquidity means the
+   quoted price actually moves within a short window, unlike many
+   lower-volume meme mints whose quote barely changes between polls a
+   few seconds apart) every `--interval-secs` (default 15s) for
+   `--ticks` real polls (default 16, ≈4 minutes total).
+2. Feeds every real tick to `papertrade::SimpleLiveMomentum` (shared
+   with `papertrade`'s own `live_smoke` example) through the same
+   `papertrade::PaperEngine` fill-simulation/cost-model code the fixture
+   path and every backtest in this workspace share — real paper fills,
+   not a second parallel accounting model.
+3. Books the real net P&L from the window into the real monetization
+   ledger (`monetization::trading::record_fill`).
+4. Builds and writes a real daily report (`report::DefaultReporter`).
+5. Proposes (never sends) an educational Cosante draft summarizing the
+   real run (`social::DefaultPoster`).
+
+Zero network call anywhere outside the one public price GET; zero
+keys; zero real trades; nothing here signs or sends a transaction.
+
+Verified output (2026-11-18, real run against live `api.jup.ag`,
+wrapped SOL mint, defaults — 16 ticks / 15s interval / ≈4 minutes,
+`/tmp` scratch DB, deleted after): **16/16 real ticks processed, 0
+feed errors, 7 real fills**, net PnL **-$13.669759** (fees $11.86 +
+tips $0.14 ate a small realized gain plus a small unrealized loss —
+the honest, not-optimistic result the conservative cost model is
+built to produce for a naive momentum strategy chasing every tick of a
+liquid, low-volatility asset like SOL), booked as a real
+`TradingPnl` ledger entry and written to a real `2026-11-18-pnl.{md,json}`
+report (both files showed the exact same `-13.669759` line). See the
+dated entry in `plans/memetrader.md` for the full output.
+
+Flags: `--mint`, `--ticks`, `--interval-secs`, `--out-dir`,
+`--starting-cash-usd` (see `--help`).
+
 ## Other subcommands
 
 - `trade propose|simulate|execute` — sizes a trade against the owner's
