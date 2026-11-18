@@ -224,4 +224,31 @@ mod tests {
             assert_eq!(response.status(), StatusCode::NOT_FOUND);
         }
     }
+
+    /// `get_strategies` (routes.rs deviation 5) is not a
+    /// `mcp_server::ToolName`, but it is a real registered GET route —
+    /// a fresh store with no attribution/promotion rows yet still
+    /// answers `200` with an empty section, not a 404/500.
+    #[tokio::test]
+    async fn get_strategies_route_answers_with_an_empty_section() {
+        let (_dir, state) = test_state("right-token");
+        let router = build_router(state);
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/tools/get_strategies?since=2020-01-01T00%3A00%3A00Z")
+                    .header(header::AUTHORIZATION, "Bearer right-token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["ok"], serde_json::json!(true));
+        assert!(body["state"]["attribution"].as_array().unwrap().is_empty());
+    }
 }

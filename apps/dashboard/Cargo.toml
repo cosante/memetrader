@@ -1,0 +1,63 @@
+[package]
+name = "dashboard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Local read-mostly owner dashboard: watch P&L, positions, strategy attribution/promotion state, the alpha pipeline, the monetization ledger, a redacted audit tail and the public policy view. Not the operator interface (that is the CLI/MCP) and not a trading surface — no mutate route is registered anywhere in this crate, see tests/read_only.rs."
+
+[dependencies]
+types = { path = "../../crates/types" }
+report = { path = "../../crates/report" }
+positions = { path = "../../crates/positions" }
+storage = { path = "../../crates/storage" }
+alpha = { path = "../../crates/alpha" }
+promote = { path = "../../crates/promote" }
+strategy = { path = "../../crates/strategy" }
+# Only for `portfolio::snapshot::REPORT_KIND` — the one named constant
+# `components::pnl_chart` filters `get_audit_tail` rows by, instead of
+# duplicating the literal `"portfolio_snapshot"` string here. This
+# crate never constructs a `dyn PortfolioView`/opens `storage::Db`;
+# every snapshot row itself still comes from `memetrader-api` via
+# `api_client`.
+portfolio = { path = "../../crates/portfolio" }
+# Not `storage`/`policy` via a second redb/`POLICY.toml` open — this
+# crate never opens the shared store itself (that would race the
+# already-running `memetrader-api`'s own handle, the exact
+# single-writer-lock bug `ops/scripts/health.sh` had to route around,
+# see plans/memetrader.md's FP-41 entry). Every number on every page
+# comes from a real `memetrader-api` HTTP response via `api_client`
+# instead. The lone exception is `kill`, below: a plain file read, not
+# a redb open, so reading it directly here cannot race anything and
+# keeps the kill banner visible even when `memetrader-api` itself is
+# down.
+kill = { path = "../../crates/kill" }
+# For `pages::audit`'s "redacted" tail: runs every report row's
+# `summary` text through `logredact::PatternSet::builtin()` before it
+# ever reaches HTML, same built-in pattern scrub every binary's log
+# line already gets — belt and suspenders, since every real report
+# writer in this workspace already only ever serializes typed,
+# secret-free structs into `summary`.
+logredact = { path = "../../crates/logredact" }
+
+axum = "0.8"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lib]
+name = "dashboard"
+path = "src/lib.rs"
+
+[[bin]]
+name = "memetrader-dashboard"
+path = "src/main.rs"

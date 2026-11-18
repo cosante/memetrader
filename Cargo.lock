@@ -1393,6 +1393,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "dashboard"
+version = "0.1.0"
+dependencies = [
+ "alpha",
+ "axum",
+ "chrono",
+ "kill",
+ "logredact",
+ "portfolio",
+ "positions",
+ "promote",
+ "report",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "storage",
+ "strategy",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "types",
+]
+
+[[package]]
 name = "data-encoding"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

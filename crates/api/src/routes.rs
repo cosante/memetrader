@@ -29,6 +29,17 @@
 //!    the full `social::DraftPost` the caller already has from its own
 //!    `propose_post` response, rather than fabricating an id-indexed
 //!    store `social` does not provide.
+//! 5. `/v1/tools/get_strategies` (FP-40, added alongside the
+//!    `apps/dashboard` crate's strategies page) has no matching
+//!    `mcp_server::ToolName` variant — FP-34's named tool list
+//!    predates FP-40, and no stdio/MCP caller has asked for this read
+//!    yet. It calls the new `read_tool::get_strategies` directly (same
+//!    `?`-propagated `ReportError -> McpError` conversion
+//!    `get_ledger`/`get_pnl` already use), so it is absent from
+//!    `/v1/tools`'s `ToolName::ALL` listing and from
+//!    `tests/parity.rs`'s stdio-vs-HTTP comparison — both of those stay
+//!    accurate to the stdio surface, which this route intentionally
+//!    does not extend.
 
 use axum::extract::{Query, State};
 use axum::response::Json;
@@ -65,6 +76,7 @@ pub fn tool_router() -> Router<SharedState> {
         .route("/v1/tools/get_positions", get(get_positions))
         .route("/v1/tools/get_ledger", get(get_ledger))
         .route("/v1/tools/get_audit_tail", get(get_audit_tail))
+        .route("/v1/tools/get_strategies", get(get_strategies))
         .route("/v1/tools/explain_action", post(explain_action))
         .route("/v1/tools/propose_trade", post(propose_trade))
         .route("/v1/tools/simulate_trade", post(simulate_trade))
@@ -130,6 +142,17 @@ async fn get_audit_tail(
 ) -> Json<Value> {
     let result = read_tool::get_audit_tail(&*state.mcp().store, q.since, q.limit);
     Json(json!(wrap("get_audit_tail", result)))
+}
+
+/// See this module's own top-level doc comment, deviation 5: absent
+/// from `mcp_server::ToolName`, calls `read_tool::get_strategies`
+/// directly for the dashboard's strategies page.
+async fn get_strategies(
+    State(state): State<SharedState>,
+    Query(q): Query<SinceQuery>,
+) -> Json<Value> {
+    let result = read_tool::get_strategies(&*state.mcp().store, q.since);
+    Json(json!(wrap("get_strategies", result)))
 }
 
 /// Matches `schema::schema_for(ToolName::ExplainAction)`'s own shape —

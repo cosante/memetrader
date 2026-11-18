@@ -43,6 +43,7 @@ members = [
     "crates/cli",
     "crates/api",
     "crates/notify",
+    "apps/dashboard",
 ]
 
 # Full workspace will grow to 38 crates per
@@ -54,7 +55,15 @@ members = [
 # out of FP-number order per plans/memetrader.md's own stated priority
 # order: promote/copy_trade/launch/notify/report/monetization/social/
 # mcp_server/api/cli, ahead of the infra-only ops/apps-dashboard
-# remainder.)
+# remainder. `ops` (FP-41) has no Cargo.toml at all — pure operator
+# scaffolding, nothing to add here. `apps/dashboard` (FP-40, the
+# dashboard crate) does have real Rust code, so — despite the
+# tree-apps-dashboard.md file-tree header's own "Not a workspace
+# crate" note, which is only saying it lives under `apps/` rather than
+# `crates/`, not that it is excluded from `cargo check/clippy/fmt
+# --workspace` — it is listed here as `apps/dashboard` so it actually
+# builds/lints/tests as part of this workspace, the last of FP-40's own
+# "exact files to create" tree now complete.)
 
 [workspace.package]
 version = "0.1.0"

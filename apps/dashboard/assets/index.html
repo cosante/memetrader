@@ -1,0 +1,33 @@
+<!doctype html>
+<!--
+  Static shell page. This build of apps/dashboard renders every page
+  server-side in Rust (see src/pages/*.rs) rather than as a WASM/CSR
+  frontend, so the running memetrader-dashboard binary already serves
+  a fully rendered "/" directly — this file is not wired into the
+  router and is not required for the dashboard to work. It exists so a
+  file manager/browser can open something readable even when the
+  binary is not running, and as the one place a future WASM-rendered
+  variant (the other option FP-40's own spec named, "Leptos or
+  axum+assets") would replace with its real app shell.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="refresh" content="0; url=http://127.0.0.1:8090/" />
+    <title>dashboard</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <main>
+      <h1>memetrader-dashboard is not running from this file</h1>
+      <p class="hint">
+        Start the real binary (<code>cargo run -p dashboard --bin memetrader-dashboard</code>)
+        and open <code>http://127.0.0.1:8090/</code> (or whatever
+        <code>MEMETRADER_DASHBOARD_BIND</code>/<code>MEMETRADER_DASHBOARD_PORT</code> resolves
+        to) — every page there is rendered for real from a running
+        <code>memetrader-api</code>, not from this static file.
+      </p>
+    </main>
+  </body>
+</html>
