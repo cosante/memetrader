@@ -5,27 +5,74 @@
 //! Pipeline, every step a real call into an already-shipped crate:
 //! ingest (`papertrade::JupiterPriceFeed::fetch`, a plain keyless GET
 //! against `https://api.jup.ag/price/v3` — free, no signup, no paid
-//! endpoint) -> strategy (`papertrade::SimpleLiveMomentum`, shared with
-//! `papertrade`'s own `live_smoke` example) -> paper fills
-//! (`papertrade::PaperEngine`, the same fill-simulation/cost-model code
-//! the fixture path and every backtest in this workspace share) -> PnL
-//! report (the real `monetization` ledger + `report::DefaultReporter`,
-//! identical to the fixture path's own final two steps) -> an
-//! educational Cosante draft (`social::Poster`, proposed, never sent).
+//! endpoint) -> risk gate (`risk::DefaultRiskChecker`, a real read-only
+//! on-chain mint-authority check over a free public Solana RPC
+//! endpoint — see `risk_gate` below) -> strategy
+//! (`papertrade::SimpleLiveMomentum`, shared with `papertrade`'s own
+//! `live_smoke` example, only run when the risk gate does not block)
+//! -> paper fills (`papertrade::PaperEngine`, the same
+//! fill-simulation/cost-model code the fixture path and every backtest
+//! in this workspace share) -> PnL report (the real `monetization`
+//! ledger + `report::DefaultReporter`, identical to the fixture path's
+//! own final two steps) -> an educational Cosante draft
+//! (`social::Poster`, proposed, never sent).
 //!
-//! Zero network call anywhere outside the one public price GET; zero
-//! keys; zero real trades; nothing here signs or sends a transaction.
+//! Zero paid network call anywhere (the risk gate's RPC endpoint is a
+//! free, keyless public Solana endpoint); zero keys; zero real trades;
+//! nothing here signs or sends a transaction.
 
+use std::str::FromStr;
 use std::time::Duration;
 
 use chrono::Utc;
 use mcp_server::McpServer;
 use papertrade::{CostModel, JupiterPriceFeed, PaperEngine, SimpleLiveMomentum};
 use report::Reporter;
+use risk::{DefaultRiskChecker, RiskBand, RiskCheckInput, RiskChecker, RiskReport};
+use rpc::{Endpoint, Pool, RpcKind};
 use social::Poster;
-use types::{UsdMicros, Venue};
+use types::{Mint, UsdMicros, Venue};
 
 use super::PaperArgs;
+
+/// One free, keyless public Solana RPC endpoint — same tier
+/// (`RpcKind::PublicShared`) this crate's own doc comments describe as
+/// "rate-limited, no SLA", used here read-only (`getAccountInfo` only,
+/// never a send/sign) purely to answer "does this mint's own account
+/// still have an active mint/freeze authority".
+fn public_rpc_pool() -> Pool {
+    Pool::new(vec![Endpoint::new(
+        "public-mainnet-beta",
+        "https://api.mainnet-beta.solana.com",
+        None,
+        RpcKind::PublicShared,
+        0,
+    )])
+}
+
+/// Real `risk` crate wiring for `paper --live`: parses the CLI's mint
+/// string into the same `types::Mint` the rest of this workspace's
+/// strategies read (`crate::strategy::StrategyContext::risk_scores`),
+/// and runs `DefaultRiskChecker::check` with every optional input left
+/// empty (no pool account, no known holder accounts, no honeypot
+/// probe) — so this only ever reports the on-chain mint/freeze
+/// authority flags `check_mint_authorities` can answer, never a guess
+/// standing in for the inputs this CLI run does not have. Advisory by
+/// construction (same as the crate's own doc comment): this function
+/// decides whether *this one paper run* trades, it does not touch any
+/// shared kill switch or cap.
+async fn risk_gate(mint_str: &str) -> Result<(Mint, RiskReport), String> {
+    let pubkey = solana_pubkey::Pubkey::from_str(mint_str)
+        .map_err(|e| format!("invalid mint {mint_str}: {e}"))?;
+    let mint = Mint::legacy(pubkey);
+    let pool = public_rpc_pool();
+    let checker = DefaultRiskChecker::new();
+    let report = checker
+        .check(&pool, &pool, &RiskCheckInput::new(mint))
+        .await
+        .map_err(|e| format!("risk check failed: {e}"))?;
+    Ok((mint, report))
+}
 
 /// What the live polling loop produced, handed back out of the tokio
 /// runtime so the rest of `run` (ledger/report/social) stays plain sync
@@ -43,6 +90,14 @@ async fn poll_and_trade(
     num_ticks: u32,
     interval_secs: u64,
     starting_cash: UsdMicros,
+    // Real strategy-logic gate from `risk_gate` below: when the mint's
+    // own on-chain risk report came back `RiskBand::Dangerous`, every
+    // tick is still polled and priced (so the report below still shows
+    // the real last price), but `engine.process_tick` — the one call
+    // that can open/close a paper position — is never made. A mint
+    // this crate's own `risk` check flags dangerous gets zero fills,
+    // regardless of what the momentum strategy would have done.
+    trading_allowed: bool,
 ) -> LiveRunOutcome {
     let feed = JupiterPriceFeed::new();
     let mut engine = PaperEngine::new(
@@ -58,8 +113,10 @@ async fn poll_and_trade(
         match feed.fetch(mint).await {
             Ok(tick) => {
                 last_price_usd = tick.price_usd;
-                if let Err(e) = engine.process_tick(&tick) {
-                    feed_errors.push(format!("tick {i}: engine error: {e}"));
+                if trading_allowed {
+                    if let Err(e) = engine.process_tick(&tick) {
+                        feed_errors.push(format!("tick {i}: engine error: {e}"));
+                    }
                 }
             }
             Err(e) => feed_errors.push(format!("tick {i}: feed error: {e}")),
@@ -114,11 +171,29 @@ pub fn run(args: &PaperArgs, server: &McpServer) -> serde_json::Value {
             return serde_json::json!({"ok": false, "step": "build_runtime", "error": e.to_string()})
         }
     };
+    // Real risk gate, before a single tick is traded: `risk_gate` runs
+    // the actual `risk::DefaultRiskChecker` over a free public Solana
+    // RPC endpoint for this exact mint. A lookup failure (bad mint
+    // string, RPC unreachable) does not fail the whole run — it is
+    // reported and trading proceeds un-gated, same "never let a risk
+    // input failure block the rest of the pipeline" rule `risk` itself
+    // documents for its own optional inputs.
+    let risk_outcome = rt.block_on(risk_gate(&args.mint));
+    let (risk_report_json, trading_allowed, risk_gate_error) = match &risk_outcome {
+        Ok((_, report)) => {
+            let band = report.score.band();
+            let blocked = matches!(band, RiskBand::Dangerous);
+            (Some(serde_json::to_value(report).ok()), !blocked, None)
+        }
+        Err(e) => (None, true, Some(e.clone())),
+    };
+
     let outcome = rt.block_on(poll_and_trade(
         &args.mint,
         num_ticks,
         interval_secs,
         starting_cash,
+        trading_allowed,
     ));
 
     if outcome.ticks_processed == 0 {
@@ -128,6 +203,8 @@ pub fn run(args: &PaperArgs, server: &McpServer) -> serde_json::Value {
             "error": "every live tick failed; the public Jupiter price API may be unreachable from this network",
             "mint": args.mint,
             "feed_errors": outcome.feed_errors,
+            "risk": risk_report_json,
+            "risk_gate_error": risk_gate_error,
         });
     }
 
@@ -189,6 +266,9 @@ pub fn run(args: &PaperArgs, server: &McpServer) -> serde_json::Value {
         "mode": "live",
         "source": "jupiter_price_v3",
         "mint": args.mint,
+        "risk": risk_report_json,
+        "risk_gate_error": risk_gate_error,
+        "trading_allowed": trading_allowed,
         "ticks_attempted": outcome.ticks_attempted,
         "ticks_processed": outcome.ticks_processed,
         "interval_secs": interval_secs,

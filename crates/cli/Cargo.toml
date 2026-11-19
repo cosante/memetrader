@@ -29,6 +29,8 @@ evalkit = { path = "../evalkit" }
 alpha = { path = "../alpha" }
 walkfwd = { path = "../walkfwd" }
 promote = { path = "../promote" }
+risk = { path = "../risk" }
+rpc = { path = "../rpc" }
 
 clap = { version = "4", features = ["derive"] }
 solana-pubkey = "2"

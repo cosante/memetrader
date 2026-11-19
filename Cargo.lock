@@ -936,6 +936,8 @@ dependencies = [
  "positions",
  "promote",
  "report",
+ "risk",
+ "rpc",
  "serde",
  "serde_json",
  "social",
