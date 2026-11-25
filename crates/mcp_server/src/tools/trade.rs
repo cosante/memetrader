@@ -74,13 +74,37 @@ pub fn simulate_trade(intent: &types::TradeIntent) -> types::SimulationOutcome {
     }
 }
 
+/// A real fill to fold into the shared `positions` book alongside the
+/// ledger booking `execute_trade` always does — see that function's
+/// own doc comment for why this is optional, not required.
+pub struct ExecutedFill<'a> {
+    pub venue: types::Venue,
+    pub mint: types::Mint,
+    pub fill: &'a types::Fill,
+    pub positions: &'a dyn positions::PositionManager,
+}
+
 /// `execute_trade`: refuses any `intent.mode != Paper`
 /// (`McpError::Refused`), then books the (caller-supplied) realized
 /// P&L via `monetization::trading::record_fill`.
+///
+/// `executed_fill` additionally folds a real fill into the shared
+/// `positions` book (open on no current open leg, `add_fill`
+/// otherwise) — the exact same replay step `cli::cmds::paper::live::
+/// sync_shared_book` runs after a `paper --live` session, just for one
+/// fill instead of a whole run's worth. It is `Option` because this
+/// build's two current callers (`cli trade execute`, the API's
+/// `/v1/tools/execute_trade` route) only ever carry a `types::
+/// TradeIntent` plus a caller-supplied dollar P&L, with no real token
+/// amount or entry price to build a non-fabricated `types::Fill`
+/// from — see those call sites' own comments. Neither caller invents
+/// one; `None` keeps this function's exact original ledger-only
+/// behavior, unchanged.
 pub fn execute_trade(
     ledger: &dyn monetization::Ledger,
     intent: &types::TradeIntent,
     realized_usd_micros: types::UsdMicros,
+    executed_fill: Option<ExecutedFill<'_>>,
 ) -> McpResult<monetization::LedgerEntry> {
     if intent.mode != types::Mode::Paper {
         return Err(McpError::Refused(format!(
@@ -94,6 +118,34 @@ pub fn execute_trade(
         recorded_at = %Utc::now(),
         "mcp_server: booked a paper trade fill (no real send occurred)"
     );
+    if let Some(ExecutedFill {
+        venue,
+        mint,
+        fill,
+        positions,
+    }) = executed_fill
+    {
+        let existing_open = positions
+            .open_positions()
+            .into_iter()
+            .find(|m| m.position.mint == Some(mint) && m.position.venue == venue);
+        let result = match existing_open {
+            Some(managed) => positions.add_fill(managed.position.id, fill),
+            None => positions.open(
+                venue,
+                mint,
+                fill.side,
+                fill.filled_token_amount,
+                fill.price_usd_micros,
+                None,
+                None,
+                None,
+            ),
+        };
+        if let Err(e) = result {
+            tracing::warn!(error = %e, intent_id = %intent.id, "mcp_server: execute_trade position sync failed");
+        }
+    }
     Ok(monetization::trading::record_fill(
         ledger,
         realized_usd_micros,
@@ -103,6 +155,7 @@ pub fn execute_trade(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use positions::PositionManager;
     use tempfile::tempdir;
 
     fn intent() -> types::TradeIntent {
@@ -156,7 +209,7 @@ mod tests {
         let ledger = monetization::DefaultLedger::new(&db);
         let mut live_intent = intent();
         live_intent.mode = types::Mode::Live;
-        let err = execute_trade(&ledger, &live_intent, types::UsdMicros(1)).unwrap_err();
+        let err = execute_trade(&ledger, &live_intent, types::UsdMicros(1), None).unwrap_err();
         assert!(matches!(err, McpError::Refused(_)));
     }
 
@@ -165,7 +218,102 @@ mod tests {
         let dir = tempdir().unwrap();
         let db = storage::open(dir.path().join("trade2.redb")).unwrap();
         let ledger = monetization::DefaultLedger::new(&db);
-        let entry = execute_trade(&ledger, &intent(), types::UsdMicros(5_000_000)).unwrap();
+        let entry = execute_trade(&ledger, &intent(), types::UsdMicros(5_000_000), None).unwrap();
         assert_eq!(entry.booked_usd_micros, Some(types::UsdMicros(5_000_000)));
+    }
+
+    #[test]
+    fn execute_trade_with_a_real_fill_opens_a_real_position() {
+        let dir = tempdir().unwrap();
+        let db = storage::open(dir.path().join("trade3.redb")).unwrap();
+        let ledger = monetization::DefaultLedger::new(&db);
+        let positions = positions::DefaultPositionManager::new();
+        let trade_intent = intent();
+        let fill = types::Fill {
+            intent_id: trade_intent.id,
+            side: types::Side::Buy,
+            price_usd_micros: types::UsdMicros::from_usd(1.0).unwrap(),
+            filled_token_amount: 1_000,
+            filled_at: Utc::now(),
+            signature: None,
+        };
+        execute_trade(
+            &ledger,
+            &trade_intent,
+            types::UsdMicros::ZERO,
+            Some(ExecutedFill {
+                venue: trade_intent.venue,
+                mint: trade_intent.mint,
+                fill: &fill,
+                positions: &positions,
+            }),
+        )
+        .unwrap();
+
+        let open = positions.open_positions();
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].position.size_token_amount, 1_000);
+        assert_eq!(
+            open[0].position.avg_entry_price_usd_micros,
+            types::UsdMicros::from_usd(1.0).unwrap()
+        );
+    }
+
+    #[test]
+    fn execute_trade_with_a_second_fill_on_the_same_mint_adds_to_it() {
+        let dir = tempdir().unwrap();
+        let db = storage::open(dir.path().join("trade4.redb")).unwrap();
+        let ledger = monetization::DefaultLedger::new(&db);
+        let positions = positions::DefaultPositionManager::new();
+        let trade_intent = intent();
+        let first_fill = types::Fill {
+            intent_id: trade_intent.id,
+            side: types::Side::Buy,
+            price_usd_micros: types::UsdMicros::from_usd(1.0).unwrap(),
+            filled_token_amount: 1_000,
+            filled_at: Utc::now(),
+            signature: None,
+        };
+        execute_trade(
+            &ledger,
+            &trade_intent,
+            types::UsdMicros::ZERO,
+            Some(ExecutedFill {
+                venue: trade_intent.venue,
+                mint: trade_intent.mint,
+                fill: &first_fill,
+                positions: &positions,
+            }),
+        )
+        .unwrap();
+
+        let second_fill = types::Fill {
+            intent_id: trade_intent.id,
+            side: types::Side::Buy,
+            price_usd_micros: types::UsdMicros::from_usd(2.0).unwrap(),
+            filled_token_amount: 1_000,
+            filled_at: Utc::now(),
+            signature: None,
+        };
+        execute_trade(
+            &ledger,
+            &trade_intent,
+            types::UsdMicros::ZERO,
+            Some(ExecutedFill {
+                venue: trade_intent.venue,
+                mint: trade_intent.mint,
+                fill: &second_fill,
+                positions: &positions,
+            }),
+        )
+        .unwrap();
+
+        let open = positions.open_positions();
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].position.size_token_amount, 2_000);
+        assert_eq!(
+            open[0].position.avg_entry_price_usd_micros,
+            types::UsdMicros::from_usd(1.5).unwrap()
+        );
     }
 }

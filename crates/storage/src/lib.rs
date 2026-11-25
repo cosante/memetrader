@@ -20,6 +20,7 @@ mod fills;
 mod idempotency;
 mod ledger;
 mod migrate;
+mod portfolio;
 mod positions;
 mod prune;
 mod redb_backend;
@@ -41,7 +42,7 @@ pub use fills::{FillEntryKind, FillRecord};
 pub use idempotency::IdempotencyOutcome;
 pub use ledger::LedgerRow;
 pub use migrate::{applied_schema_version, apply_migrations};
-pub use positions::PositionSnapshot;
+pub use positions::{PositionAccounting, PositionSnapshot};
 pub use prune::{prune_expired_votes, prune_signals_before};
 pub use schema::{ReportRow, SCHEMA_VERSION};
 pub use signals::PersistedSignal;
@@ -93,11 +94,27 @@ pub trait Store: Send + Sync {
     fn fills_for_intent(&self, intent_id: &str) -> StorageResult<Vec<FillRecord>>;
     fn record_failed_tx_cost(&self, cost: &types::FailedTxCost) -> StorageResult<()>;
 
-    fn put_position_snapshot(&self, position: &types::Position) -> StorageResult<()>;
+    fn put_position_snapshot(
+        &self,
+        position: &types::Position,
+        accounting: PositionAccounting,
+    ) -> StorageResult<()>;
     fn position_history(
         &self,
         position_id: types::PositionId,
     ) -> StorageResult<Vec<PositionSnapshot>>;
+    /// The most recent snapshot for every distinct position id ever
+    /// recorded — see `positions::latest_all`'s own doc comment for why
+    /// (`positions::DefaultPositionManager::with_store` rebuilds its
+    /// open-position book from this on construction).
+    fn latest_position_snapshots(&self) -> StorageResult<Vec<PositionSnapshot>>;
+
+    /// Persists the live portfolio cash balance, overwriting whatever
+    /// was recorded before — see `portfolio.rs`'s own doc comment.
+    fn set_portfolio_cash(&self, cash_usd_micros: types::UsdMicros) -> StorageResult<()>;
+    /// `None` only when this store has never had a cash balance
+    /// recorded at all (a brand new store) — never an implicit zero.
+    fn portfolio_cash(&self) -> StorageResult<Option<types::UsdMicros>>;
 
     fn cast_vote(&self, vote: &VoteRecord) -> StorageResult<()>;
     fn active_votes(&self, now: DateTime<Utc>) -> StorageResult<Vec<VoteRecord>>;

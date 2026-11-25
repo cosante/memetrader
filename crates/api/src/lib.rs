@@ -85,7 +85,11 @@ pub fn build_router(state: SharedState) -> axum::Router {
 
 /// Opens a real `storage::Db` at `db_path` and builds the same
 /// `mcp_server::McpServer` `cli::build_server`/`memetrader-mcp`'s `main`
-/// build — real `portfolio`/`positions` state, policy loaded from
+/// build — real `portfolio`/`positions` state, hydrated from whatever a
+/// prior process already persisted to `db_path` (see `positions::
+/// DefaultPositionManager::with_store`/`portfolio::DefaultPortfolio::
+/// with_store`, and `cli::build_server`'s own doc comment for the
+/// "two separate position managers" bug this fixes), policy loaded from
 /// `POLICY.toml`/`MEMETRADER_POLICY_PATH`, falling back to the
 /// workspace's own conservative default, same as every other binary
 /// here.
@@ -99,12 +103,19 @@ pub fn build_state(db_path: &str) -> Result<AppState, String> {
             .load()
             .unwrap_or_else(|_| default_policy())
     };
-    let positions: Arc<dyn positions::PositionManager> =
-        Arc::new(positions::DefaultPositionManager::new());
-    let portfolio: Arc<dyn portfolio::PortfolioView> = Arc::new(portfolio::DefaultPortfolio::new(
-        Arc::new(positions::DefaultPositionManager::new()),
-        types::UsdMicros::ZERO,
-    ));
+    let store_dyn: Arc<dyn storage::Store> = store.clone();
+    let positions: Arc<dyn positions::PositionManager> = Arc::new(
+        positions::DefaultPositionManager::with_store(store_dyn.clone())
+            .map_err(|e| format!("could not hydrate positions from {db_path}: {e}"))?,
+    );
+    let portfolio: Arc<dyn portfolio::PortfolioView> = Arc::new(
+        portfolio::DefaultPortfolio::with_store(
+            Arc::clone(&positions),
+            store_dyn,
+            types::UsdMicros::ZERO,
+        )
+        .map_err(|e| format!("could not hydrate portfolio cash from {db_path}: {e}"))?,
+    );
     let mcp = mcp_server::McpServer::new(store, portfolio, positions, policy);
     Ok(AppState {
         mcp,

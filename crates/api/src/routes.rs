@@ -238,9 +238,13 @@ async fn execute_trade(
 ) -> Json<Value> {
     let ledger = monetization::DefaultLedger::new(&*state.mcp().store);
     let realized = types::UsdMicros(body.realized_usd_micros);
+    // `ExecuteTradeBody` carries a real `intent` but no real token
+    // amount/entry price for the target mint, so there is no real
+    // fill to hand `execute_trade` without fabricating one — see that
+    // function's own doc comment for why `None` is correct here.
     Json(json!(wrap(
         "execute_trade",
-        trade_tool::execute_trade(&ledger, &body.intent, realized)
+        trade_tool::execute_trade(&ledger, &body.intent, realized, None)
     )))
 }
 

@@ -38,10 +38,22 @@ pub struct Cli {
 }
 
 /// Builds the one in-process `mcp_server::McpServer` every subcommand
-/// dispatches through — real `storage::Db`, real (if empty-by-default)
-/// `portfolio`/`positions`, and whatever policy `POLICY.toml` holds
-/// (falling back to the same conservative defaults every other binary
-/// in this workspace uses when the owner has not written one yet).
+/// dispatches through — real `storage::Db`, real `portfolio`/
+/// `positions` (hydrated from whatever a prior process already
+/// persisted to `db_path`, not a reset-to-empty pair — see
+/// `positions::DefaultPositionManager::with_store`/`portfolio::
+/// DefaultPortfolio::with_store`), and whatever policy `POLICY.toml`
+/// holds (falling back to the same conservative defaults every other
+/// binary in this workspace uses when the owner has not written one
+/// yet).
+///
+/// `positions`/`portfolio` share the exact same `Arc<dyn
+/// positions::PositionManager>` — a real, now-fixed bug this
+/// function used to have: it built *two separate* `DefaultPosition
+/// Manager`s, one wired into `McpServer::positions` and a second,
+/// forever-empty one buried inside `DefaultPortfolio`, so
+/// `portfolio.equity()`/`exposure()` could never see a position any
+/// tool opened through `server.positions`.
 pub fn build_server(db_path: &str) -> Result<mcp_server::McpServer, String> {
     let store = Arc::new(
         storage::open(db_path).map_err(|e| format!("could not open store at {db_path}: {e}"))?,
@@ -63,12 +75,19 @@ pub fn build_server(db_path: &str) -> Result<mcp_server::McpServer, String> {
                 votes: Default::default(),
             })
     };
-    let positions: Arc<dyn positions::PositionManager> =
-        Arc::new(positions::DefaultPositionManager::new());
-    let portfolio: Arc<dyn portfolio::PortfolioView> = Arc::new(portfolio::DefaultPortfolio::new(
-        Arc::new(positions::DefaultPositionManager::new()),
-        types::UsdMicros::ZERO,
-    ));
+    let store_dyn: Arc<dyn storage::Store> = store.clone();
+    let positions: Arc<dyn positions::PositionManager> = Arc::new(
+        positions::DefaultPositionManager::with_store(store_dyn.clone())
+            .map_err(|e| format!("could not hydrate positions from {db_path}: {e}"))?,
+    );
+    let portfolio: Arc<dyn portfolio::PortfolioView> = Arc::new(
+        portfolio::DefaultPortfolio::with_store(
+            Arc::clone(&positions),
+            store_dyn,
+            types::UsdMicros::ZERO,
+        )
+        .map_err(|e| format!("could not hydrate portfolio cash from {db_path}: {e}"))?,
+    );
     Ok(mcp_server::McpServer::new(
         store, portfolio, positions, policy,
     ))

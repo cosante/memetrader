@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use mcp_server::McpServer;
-use papertrade::{CostModel, JupiterPriceFeed, PaperEngine, SimpleLiveMomentum};
+use papertrade::{CostModel, JupiterPriceFeed, PaperAccount, PaperEngine, SimpleLiveMomentum};
 use report::Reporter;
 use risk::{DefaultRiskChecker, RiskBand, RiskCheckInput, RiskChecker, RiskReport};
 use rpc::{Endpoint, Pool, RpcKind};
@@ -61,10 +61,14 @@ fn public_rpc_pool() -> Pool {
 /// construction (same as the crate's own doc comment): this function
 /// decides whether *this one paper run* trades, it does not touch any
 /// shared kill switch or cap.
-async fn risk_gate(mint_str: &str) -> Result<(Mint, RiskReport), String> {
+fn parse_mint(mint_str: &str) -> Result<Mint, String> {
     let pubkey = solana_pubkey::Pubkey::from_str(mint_str)
         .map_err(|e| format!("invalid mint {mint_str}: {e}"))?;
-    let mint = Mint::legacy(pubkey);
+    Ok(Mint::legacy(pubkey))
+}
+
+async fn risk_gate(mint_str: &str) -> Result<(Mint, RiskReport), String> {
+    let mint = parse_mint(mint_str)?;
     let pool = public_rpc_pool();
     let checker = DefaultRiskChecker::new();
     let report = checker
@@ -83,6 +87,11 @@ struct LiveRunOutcome {
     feed_errors: Vec<String>,
     last_price_usd: f64,
     snapshot: types::PnlSnapshot,
+    /// The engine's own itemized fill/fee/tip history for this run —
+    /// handed back so `run` can fold it into the shared, storage-backed
+    /// `positions`/`portfolio` state via [`sync_shared_book`], not just
+    /// the one-line ledger total `snapshot` already summarizes.
+    account: PaperAccount,
 }
 
 async fn poll_and_trade(
@@ -145,7 +154,116 @@ async fn poll_and_trade(
         feed_errors,
         last_price_usd,
         snapshot,
+        account: engine.account().clone(),
     }
+}
+
+/// Folds this run's real paper fills into the shared, storage-backed
+/// `positions`/`portfolio` state (`server.positions`/`server.portfolio`
+/// — the same `Arc`s every MCP tool and `telebot`/`apps/dashboard` read
+/// through `get_pnl`/`get_positions`), so a fresh process reading the
+/// same store afterward shows the same book this run just produced —
+/// not just the one aggregate `trading_pnl` ledger line booked
+/// separately below. This is the real fix for the gap `plans/
+/// memetrader.md`'s 2026-11-25 entry found: `execute_trade`/this run's
+/// own fills previously only ever called `monetization::trading::
+/// record_fill`, never `positions`/`portfolio` at all.
+///
+/// **Cash accounting invariant, proven once here rather than per call
+/// site:** this function never debits/credits cash for a fill's own
+/// principal (notional) — `positions::PositionManager::add_fill`
+/// already carries a position's cost basis via its own
+/// `avg_entry_price_usd_micros`, and `portfolio::Equity` sums every
+/// *open* position's own `net_usd_micros()` (realized-so-far plus
+/// unrealized) on top of cash. So cash here only ever moves for (a)
+/// fees/tips, a real cost whether the position stays open or closes,
+/// and (b) a position's final realized P&L the moment it fully closes
+/// — at that point `positions::PositionManager::open_positions()` will
+/// never count it again, so its P&L has to live in cash instead, or it
+/// would simply vanish from `portfolio.equity()`.
+///
+/// `fees_usd_micros`/`tips_usd_micros`/`failed_tx_cost_usd_micros` are
+/// subtracted from cash exactly the way `types::PnlSnapshot::
+/// net_usd_micros` (the same formula `net_pnl_usd_micros` below, and
+/// so the ledger entry this run books, already uses) subtracts them —
+/// including that function's own pre-existing double subtraction of a
+/// failed send's burned tip (once via `tips_usd_micros`, which already
+/// includes every `landed: false` tip line, and again via
+/// `failed_tx_cost_usd_micros`, which records the identical amount).
+/// Deliberately *not* fixed here: this function's whole job is to make
+/// `portfolio.equity() - starting_cash` land on the exact same number
+/// the ledger already booked, so a `get_ledger`/`get_pnl` cross-check
+/// after a run agrees — fixing the double count would make this
+/// function "more correct" in isolation while silently breaking that
+/// agreement. Flagged in `plans/memetrader.md` as a real, separate,
+/// pre-existing bug for a future session instead.
+fn sync_shared_book(
+    server: &McpServer,
+    venue: Venue,
+    mint: Mint,
+    starting_cash: UsdMicros,
+    account: &PaperAccount,
+    last_price_usd: f64,
+) -> positions::PositionResult<()> {
+    let mut cash = starting_cash;
+    let mut open_id: Option<types::PositionId> = None;
+
+    for fill in &account.fills {
+        let managed = match open_id {
+            None => server.positions.open(
+                venue,
+                mint,
+                fill.side,
+                fill.filled_token_amount,
+                fill.price_usd_micros,
+                None,
+                None,
+                None,
+            )?,
+            Some(id) => server.positions.add_fill(id, fill)?,
+        };
+        if managed.position.is_open() {
+            open_id = Some(managed.position.id);
+        } else {
+            // Fully closed by this fill: its whole accumulated realized
+            // P&L moves into cash now, since `open_positions()` will
+            // never sum it again.
+            cash = (cash + managed.realized_usd_micros)?;
+            open_id = None;
+        }
+    }
+
+    // Mark whatever is still open at the run's own last observed price
+    // — without this, a freshly-opened/added-to position's `pnl()`
+    // reports zero unrealized (see `PositionManager::pnl`'s own doc
+    // comment: "no mark observed yet" defaults to the entry price), so
+    // `portfolio.equity()` would silently miss exactly the unrealized
+    // leg `outcome.snapshot.unrealized_usd_micros` already counted into
+    // the booked ledger total above. `0` assumed-exit-fee-bps: the real
+    // fee/tip cost is already subtracted from `cash` below, so marking
+    // with a second fee assumption here would double-count it.
+    if let (Some(id), Ok(price)) = (open_id, UsdMicros::from_usd(last_price_usd)) {
+        server
+            .positions
+            .apply_mark(id, positions::Mark::new(price, positions::MarkKind::Mid, 0))?;
+    }
+
+    for fee in &account.fee_lines {
+        cash = (cash - fee.amount_usd_micros)?;
+    }
+    for tip in &account.tip_lines {
+        cash = (cash - tip.amount_usd_micros)?;
+    }
+    for failed in &account.failed_tx_costs {
+        // Mirrors `types::PnlSnapshot::net_usd_micros`'s own (pre-
+        // existing, documented above) double subtraction of a failed
+        // send's cost, so this run's synced cash agrees exactly with
+        // the ledger total that formula already booked.
+        cash = (cash - failed.cost_usd_micros)?;
+    }
+
+    server.portfolio.set_cash(cash);
+    Ok(())
 }
 
 pub fn run(args: &PaperArgs, server: &McpServer) -> serde_json::Value {
@@ -226,6 +344,31 @@ pub fn run(args: &PaperArgs, server: &McpServer) -> serde_json::Value {
         }
     };
 
+    // Fold this run's real fills into the shared `positions`/
+    // `portfolio` state, so `/pnl`/`/positions` (and the report built
+    // just below) show the same book this run actually produced, not
+    // just the one-line ledger total above. Best-effort/non-fatal by
+    // design: the ledger booking above (the run's authoritative P&L
+    // record) already succeeded, so a sync failure is surfaced in the
+    // response rather than turning an otherwise-successful run into a
+    // reported failure — see `sync_shared_book`'s own doc comment.
+    let sync_error = match parse_mint(&args.mint) {
+        Ok(mint) => sync_shared_book(
+            server,
+            Venue::Jupiter,
+            mint,
+            starting_cash,
+            &outcome.account,
+            outcome.last_price_usd,
+        )
+        .err()
+        .map(|e| e.to_string()),
+        Err(e) => Some(e),
+    };
+    if let Some(e) = &sync_error {
+        tracing::warn!(error = %e, "paper --live: positions/portfolio sync failed");
+    }
+
     if let Err(e) = std::fs::create_dir_all(&args.out_dir) {
         return serde_json::json!({"ok": false, "step": "create_out_dir", "error": e.to_string()});
     }
@@ -282,7 +425,166 @@ pub fn run(args: &PaperArgs, server: &McpServer) -> serde_json::Value {
         "failed_tx_cost_usd": outcome.snapshot.failed_tx_cost_usd_micros.as_usd(),
         "net_pnl_usd": net_pnl_usd_micros.as_usd(),
         "booked_ledger_entry": booked,
+        "position_sync_error": sync_error,
         "report": report_paths,
         "cosante_draft": draft.map(|d| serde_json::json!({"id": d.id, "would_post": d.would_post})).ok(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use solana_pubkey::Pubkey;
+    use types::{Side, StrategyId, TokenProgramKind};
+
+    fn fixture_mint() -> Mint {
+        Mint::new(Pubkey::new_unique(), TokenProgramKind::Legacy)
+    }
+
+    /// Deterministic regression test for the exact gap `plans/
+    /// memetrader.md`'s 2026-11-25 entry found, for the *still-open-
+    /// position* case specifically (the real `paper --live` runs this
+    /// session happened to end flat, so this covers the branch a live
+    /// run's own market timing cannot be forced to hit on demand):
+    /// after `sync_shared_book`, `portfolio.equity() - starting_cash`
+    /// must land on the exact same net P&L `types::PnlSnapshot::
+    /// net_usd_micros` would report for the same fills, and
+    /// `get_positions` must show the real open position, not an empty
+    /// book.
+    #[test]
+    fn sync_shared_book_matches_the_pnl_snapshot_formula_for_a_still_open_position() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("sync.redb");
+        let server = crate::build_server(db_path.to_str().unwrap()).unwrap();
+
+        let mint = fixture_mint();
+        let venue = Venue::Jupiter;
+        let starting_cash = UsdMicros::from_usd(1_000.0).unwrap();
+
+        // Built directly from `papertrade::PaperAccount`'s own public
+        // fields rather than its `buy`/`sell` (which need a `CostModel`
+        // and an RNG) — `sync_shared_book` only ever reads `fills`/
+        // `fee_lines`/`tip_lines`/`failed_tx_costs`, so this is the
+        // same real data shape a live run hands it, just assembled by
+        // hand for a fully deterministic test.
+        let mut account = PaperAccount::new(StrategyId::new(), venue, starting_cash);
+        account.fills.push(types::Fill {
+            intent_id: types::IntentId::new(),
+            side: Side::Buy,
+            price_usd_micros: UsdMicros::from_usd(1.0).unwrap(),
+            filled_token_amount: 1_000,
+            filled_at: Utc::now(),
+            signature: None,
+        });
+        account.fee_lines.push(types::FeeLine {
+            label: "jupiter_fee".to_string(),
+            amount_usd_micros: UsdMicros::from_usd(0.3).unwrap(),
+        });
+        account.tip_lines.push(types::TipLine {
+            amount_usd_micros: UsdMicros::from_usd(0.05).unwrap(),
+            landed: true,
+        });
+        let last_price_usd = 1.2; // marked above entry: a real unrealized gain.
+
+        sync_shared_book(
+            &server,
+            venue,
+            mint,
+            starting_cash,
+            &account,
+            last_price_usd,
+        )
+        .unwrap();
+
+        // The same formula the ledger entry this run would book.
+        let expected_net_pnl = types::PnlSnapshot {
+            as_of: Utc::now(),
+            strategy_id: None,
+            realized_usd_micros: UsdMicros::ZERO,
+            unrealized_usd_micros: UsdMicros::from_usd(200.0).unwrap(), // 1_000 * ($1.2 - $1.0)
+            fees_usd_micros: UsdMicros::from_usd(0.3).unwrap(),
+            tips_usd_micros: UsdMicros::from_usd(0.05).unwrap(),
+            failed_tx_cost_usd_micros: UsdMicros::ZERO,
+            fill_count: 1,
+        }
+        .net_usd_micros()
+        .unwrap();
+
+        let equity = server
+            .portfolio
+            .equity()
+            .unwrap()
+            .total_usd_micros()
+            .unwrap();
+        assert_eq!((equity - starting_cash).unwrap(), expected_net_pnl);
+
+        let open = server.positions.open_positions();
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].position.size_token_amount, 1_000);
+        assert_eq!(
+            open[0].position.avg_entry_price_usd_micros,
+            UsdMicros::from_usd(1.0).unwrap()
+        );
+    }
+
+    /// Same idea, but the position fully closes by the end of the
+    /// run — the exact shape every real `paper --live` run this
+    /// session actually produced (see `plans/memetrader.md`'s dated
+    /// entry for this task).
+    #[test]
+    fn sync_shared_book_matches_the_pnl_snapshot_formula_for_a_fully_closed_position() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("sync_closed.redb");
+        let server = crate::build_server(db_path.to_str().unwrap()).unwrap();
+
+        let mint = fixture_mint();
+        let venue = Venue::Jupiter;
+        let starting_cash = UsdMicros::from_usd(1_000.0).unwrap();
+
+        let mut account = PaperAccount::new(StrategyId::new(), venue, starting_cash);
+        account.fills.push(types::Fill {
+            intent_id: types::IntentId::new(),
+            side: Side::Buy,
+            price_usd_micros: UsdMicros::from_usd(1.0).unwrap(),
+            filled_token_amount: 1_000,
+            filled_at: Utc::now(),
+            signature: None,
+        });
+        account.fills.push(types::Fill {
+            intent_id: types::IntentId::new(),
+            side: Side::Sell,
+            price_usd_micros: UsdMicros::from_usd(0.8).unwrap(),
+            filled_token_amount: 1_000,
+            filled_at: Utc::now(),
+            signature: None,
+        });
+        account.fee_lines.push(types::FeeLine {
+            label: "jupiter_fee".to_string(),
+            amount_usd_micros: UsdMicros::from_usd(0.1).unwrap(),
+        });
+
+        sync_shared_book(&server, venue, mint, starting_cash, &account, 0.8).unwrap();
+
+        let expected_net_pnl = types::PnlSnapshot {
+            as_of: Utc::now(),
+            strategy_id: None,
+            realized_usd_micros: UsdMicros::from_usd(-200.0).unwrap(), // 1_000 * ($0.8 - $1.0)
+            unrealized_usd_micros: UsdMicros::ZERO,
+            fees_usd_micros: UsdMicros::from_usd(0.1).unwrap(),
+            tips_usd_micros: UsdMicros::ZERO,
+            failed_tx_cost_usd_micros: UsdMicros::ZERO,
+            fill_count: 2,
+        }
+        .net_usd_micros()
+        .unwrap();
+
+        let equity = server
+            .portfolio
+            .equity()
+            .unwrap()
+            .total_usd_micros()
+            .unwrap();
+        assert_eq!((equity - starting_cash).unwrap(), expected_net_pnl);
+        assert!(server.positions.open_positions().is_empty());
+    }
 }

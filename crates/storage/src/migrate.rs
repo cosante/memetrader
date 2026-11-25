@@ -12,7 +12,9 @@ use std::collections::BTreeSet;
 use redb::{ReadableDatabase, ReadableTable, WriteTransaction};
 
 use crate::error::StorageResult;
-use crate::schema::{FILLS, IDEMPOTENCY, LEDGER, MIGRATIONS, POSITIONS, REPORTS, SIGNALS, VOTES};
+use crate::schema::{
+    FILLS, IDEMPOTENCY, LEDGER, MIGRATIONS, PORTFOLIO, POSITIONS, REPORTS, SIGNALS, VOTES,
+};
 use crate::Db;
 
 type MigrationFn = fn(&WriteTransaction) -> StorageResult<()>;
@@ -24,11 +26,18 @@ struct Migration {
 }
 
 fn migrations() -> Vec<Migration> {
-    vec![Migration {
-        version: 1,
-        name: "create_core_tables",
-        run: create_core_tables,
-    }]
+    vec![
+        Migration {
+            version: 1,
+            name: "create_core_tables",
+            run: create_core_tables,
+        },
+        Migration {
+            version: 2,
+            name: "create_portfolio_table",
+            run: create_portfolio_table,
+        },
+    ]
 }
 
 fn create_core_tables(write_txn: &WriteTransaction) -> StorageResult<()> {
@@ -39,6 +48,15 @@ fn create_core_tables(write_txn: &WriteTransaction) -> StorageResult<()> {
     write_txn.open_table(SIGNALS)?;
     write_txn.open_table(REPORTS)?;
     write_txn.open_table(IDEMPOTENCY)?;
+    Ok(())
+}
+
+/// Added 2026-11-25, alongside `portfolio`'s own persisted cash — a
+/// separate numbered step (not folded into `create_core_tables`) so an
+/// already-migrated store only ever runs the one new step it is
+/// actually missing, per this module's own top-level doc comment.
+fn create_portfolio_table(write_txn: &WriteTransaction) -> StorageResult<()> {
+    write_txn.open_table(PORTFOLIO)?;
     Ok(())
 }
 

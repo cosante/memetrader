@@ -16,12 +16,15 @@ use crate::error::{StorageError, StorageResult};
 use crate::fills::FillRecord;
 use crate::idempotency::IdempotencyOutcome;
 use crate::ledger::LedgerRow;
-use crate::positions::PositionSnapshot;
+use crate::positions::{PositionAccounting, PositionSnapshot};
 use crate::schema::{
-    ReportRow, ALL_TABLE_NAMES, FILLS, IDEMPOTENCY, LEDGER, POSITIONS, REPORTS, SIGNALS, VOTES,
+    ReportRow, ALL_TABLE_NAMES, FILLS, IDEMPOTENCY, LEDGER, PORTFOLIO, POSITIONS, REPORTS, SIGNALS,
+    VOTES,
 };
 use crate::votes::VoteRecord;
-use crate::{fills, idempotency, ledger, positions, schema, signals, votes, Db, Store, Tx};
+use crate::{
+    fills, idempotency, ledger, portfolio, positions, schema, signals, votes, Db, Store, Tx,
+};
 
 impl Store for Db {
     fn append_fill(&self, fill: &types::Fill) -> StorageResult<()> {
@@ -36,8 +39,12 @@ impl Store for Db {
         fills::append(self, &FillRecord::from_failed_cost(cost.clone()))
     }
 
-    fn put_position_snapshot(&self, position: &types::Position) -> StorageResult<()> {
-        positions::put_snapshot(self, position)
+    fn put_position_snapshot(
+        &self,
+        position: &types::Position,
+        accounting: PositionAccounting,
+    ) -> StorageResult<()> {
+        positions::put_snapshot(self, position, accounting)
     }
 
     fn position_history(
@@ -45,6 +52,18 @@ impl Store for Db {
         position_id: types::PositionId,
     ) -> StorageResult<Vec<PositionSnapshot>> {
         positions::history(self, position_id)
+    }
+
+    fn latest_position_snapshots(&self) -> StorageResult<Vec<PositionSnapshot>> {
+        positions::latest_all(self)
+    }
+
+    fn set_portfolio_cash(&self, cash_usd_micros: types::UsdMicros) -> StorageResult<()> {
+        portfolio::set_cash(self, cash_usd_micros)
+    }
+
+    fn portfolio_cash(&self) -> StorageResult<Option<types::UsdMicros>> {
+        portfolio::get_cash(self)
     }
 
     fn cast_vote(&self, vote: &VoteRecord) -> StorageResult<()> {
@@ -161,6 +180,9 @@ impl Tx for RedbTx<'_> {
             "idempotency" => {
                 self.inner.open_table(IDEMPOTENCY)?.insert(key, value)?;
             }
+            "portfolio" => {
+                self.inner.open_table(PORTFOLIO)?.insert(key, value)?;
+            }
             other => return Err(StorageError::UnknownTable(other.to_string())),
         }
         Ok(())
@@ -176,6 +198,7 @@ impl Tx for RedbTx<'_> {
             "signals" => read_raw(self.inner, SIGNALS, key),
             "reports" => read_raw(self.inner, REPORTS, key),
             "idempotency" => read_raw(self.inner, IDEMPOTENCY, key),
+            "portfolio" => read_raw(self.inner, PORTFOLIO, key),
             other => Err(StorageError::UnknownTable(other.to_string())),
         }
     }
@@ -204,6 +227,9 @@ impl Tx for RedbTx<'_> {
             "idempotency" => {
                 self.inner.open_table(IDEMPOTENCY)?.remove(key)?;
             }
+            "portfolio" => {
+                self.inner.open_table(PORTFOLIO)?.remove(key)?;
+            }
             other => return Err(StorageError::UnknownTable(other.to_string())),
         }
         Ok(())
@@ -225,6 +251,7 @@ pub(crate) fn get_raw_committed(db: &Db, table: &str, key: &str) -> StorageResul
         "signals" => read_raw_ro(&read_txn, SIGNALS, key),
         "reports" => read_raw_ro(&read_txn, REPORTS, key),
         "idempotency" => read_raw_ro(&read_txn, IDEMPOTENCY, key),
+        "portfolio" => read_raw_ro(&read_txn, PORTFOLIO, key),
         other => Err(StorageError::UnknownTable(other.to_string())),
     }
 }

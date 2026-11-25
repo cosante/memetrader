@@ -946,6 +946,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "types",
  "walkfwd",
 ]
@@ -7512,6 +7513,7 @@ dependencies = [
  "redb",
  "serde",
  "serde_json",
+ "solana-pubkey 2.4.0",
  "sqlx",
  "tempfile",
  "thiserror 2.0.21",

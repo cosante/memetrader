@@ -69,6 +69,14 @@ pub trait PortfolioView: Send + Sync {
     /// via [`DefaultPortfolio::set_targets`]. `None` means "no targets
     /// configured yet", never an implicit all-cash target.
     fn targets(&self) -> Option<TargetAllocations>;
+
+    /// Replaces the cash balance this view reports — see
+    /// [`DefaultPortfolio::set_cash`]'s own doc comment. On the
+    /// trait, not just the concrete type, so a caller holding only
+    /// `Arc<dyn PortfolioView>` (every MCP tool, `cli`'s `paper
+    /// --live`) can still fold a real fill's cash effect in, without
+    /// downcasting.
+    fn set_cash(&self, cash_usd_micros: UsdMicros);
 }
 
 /// The one real [`PortfolioView`] implementation: wraps an
@@ -80,6 +88,7 @@ pub struct DefaultPortfolio {
     cash_usd_micros: Mutex<UsdMicros>,
     history: Mutex<Vec<EquityPoint>>,
     targets: Mutex<Option<TargetAllocations>>,
+    store: Option<Arc<dyn storage::Store>>,
 }
 
 impl DefaultPortfolio {
@@ -89,13 +98,34 @@ impl DefaultPortfolio {
             cash_usd_micros: Mutex::new(cash_usd_micros),
             history: Mutex::new(Vec::new()),
             targets: Mutex::new(None),
+            store: None,
         }
     }
 
-    /// Replaces the cash balance this view reports (e.g. after a
-    /// deposit/withdrawal the owner made outside the trading loop).
-    pub fn set_cash(&self, cash_usd_micros: UsdMicros) {
-        *self.cash_usd_micros.lock().expect("portfolio cash lock") = cash_usd_micros;
+    /// Same as [`Self::new`], but the starting cash comes from
+    /// `store.portfolio_cash()` when that store already has a real
+    /// balance recorded (a process reading a store a prior `paper
+    /// --live` run already wrote to) — `default_cash_usd_micros` is
+    /// only ever used the first time a given store is opened, never as
+    /// a silent reset on every later restart. Every [`Self::set_cash`]
+    /// call on the result also persists through `store`, best-effort
+    /// (a persistence failure is logged, not propagated — the same
+    /// "never let a secondary write fail the primary call" convention
+    /// `positions::book::PositionBook::persist` already uses for its
+    /// own write-through).
+    pub fn with_store(
+        positions: Arc<dyn PositionManager>,
+        store: Arc<dyn storage::Store>,
+        default_cash_usd_micros: UsdMicros,
+    ) -> PortfolioResult<Self> {
+        let cash = store.portfolio_cash()?.unwrap_or(default_cash_usd_micros);
+        Ok(Self {
+            positions,
+            cash_usd_micros: Mutex::new(cash),
+            history: Mutex::new(Vec::new()),
+            targets: Mutex::new(None),
+            store: Some(store),
+        })
     }
 
     pub fn set_targets(&self, targets: TargetAllocations) {
@@ -151,6 +181,21 @@ impl PortfolioView for DefaultPortfolio {
 
     fn targets(&self) -> Option<TargetAllocations> {
         self.targets.lock().expect("portfolio targets lock").clone()
+    }
+
+    /// Replaces the cash balance this view reports (e.g. after a
+    /// deposit/withdrawal the owner made outside the trading loop, or
+    /// after folding a completed paper run's real fills into the
+    /// shared book — see `cli`'s `paper --live`). Persists through
+    /// `store` when one is configured (see [`DefaultPortfolio::
+    /// with_store`]).
+    fn set_cash(&self, cash_usd_micros: UsdMicros) {
+        *self.cash_usd_micros.lock().expect("portfolio cash lock") = cash_usd_micros;
+        if let Some(store) = &self.store {
+            if let Err(e) = store.set_portfolio_cash(cash_usd_micros) {
+                tracing::warn!(error = %e, "portfolio: failed to persist cash balance");
+            }
+        }
     }
 }
 
@@ -243,5 +288,39 @@ mod tests {
             UsdMicros::from_usd(250.0).unwrap()
         );
         assert!(snapshot.drawdown.is_none());
+    }
+
+    #[test]
+    fn with_store_falls_back_to_the_default_on_a_brand_new_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let store: Arc<dyn storage::Store> =
+            Arc::new(storage::open(dir.path().join("fresh.redb")).unwrap());
+        let portfolio =
+            DefaultPortfolio::with_store(manager(), store, UsdMicros::from_usd(1_000.0).unwrap())
+                .unwrap();
+        assert_eq!(
+            portfolio.cash_usd_micros(),
+            UsdMicros::from_usd(1_000.0).unwrap()
+        );
+    }
+
+    #[test]
+    fn set_cash_persists_and_a_fresh_portfolio_over_the_same_store_reads_it_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("cash.redb");
+        let store: Arc<dyn storage::Store> = Arc::new(storage::open(&db_path).unwrap());
+
+        let first =
+            DefaultPortfolio::with_store(manager(), Arc::clone(&store), UsdMicros::ZERO).unwrap();
+        first.set_cash(UsdMicros::from_usd(-63.6).unwrap());
+
+        let second =
+            DefaultPortfolio::with_store(manager(), store, UsdMicros::from_usd(1_000.0).unwrap())
+                .unwrap();
+        // Not the `1_000.0` default — the real persisted balance.
+        assert_eq!(
+            second.cash_usd_micros(),
+            UsdMicros::from_usd(-63.6).unwrap()
+        );
     }
 }

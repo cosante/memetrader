@@ -130,10 +130,49 @@ impl PositionBook {
         }
     }
 
-    fn persist(&self, position: &Position) -> PositionResult<()> {
+    fn persist(&self, managed: &ManagedPosition) -> PositionResult<()> {
         if let Some(store) = &self.store {
-            store.put_position_snapshot(position)?;
-            tracing::debug!(position_id = ?position.id, "positions: snapshot recorded");
+            let accounting = storage::PositionAccounting {
+                realized_usd_micros: managed.realized_usd_micros,
+                fees_usd_micros: managed.fees_usd_micros,
+                tips_usd_micros: managed.tips_usd_micros,
+            };
+            store.put_position_snapshot(&managed.position, accounting)?;
+            tracing::debug!(position_id = ?managed.position.id, "positions: snapshot recorded");
+        }
+        Ok(())
+    }
+
+    /// Repopulates this book's open-position indices directly from
+    /// already-persisted snapshots — no re-persisting, since the data
+    /// came from `store` in the first place. Only snapshots whose
+    /// position is still open are loaded (a closed position has
+    /// nothing live left to track); `tp_sl`/`trailing_stop`/`max_hold`
+    /// come back `None` since `storage::PositionSnapshot` does not
+    /// carry them (see that type's own doc comment) — a position
+    /// reopened this way keeps its real size/price/realized/fees/tips,
+    /// just without whatever exit annotations the process that opened
+    /// it had set.
+    pub fn hydrate(&self, snapshots: &[storage::PositionSnapshot]) -> PositionResult<()> {
+        let mut by_key = self.by_key.lock().expect("position book by_key poisoned");
+        let mut by_id = self.by_id.lock().expect("position book by_id poisoned");
+        for snapshot in snapshots {
+            if !snapshot.position.is_open() {
+                continue;
+            }
+            let key = PositionKey::for_position(&snapshot.position)?;
+            let managed = ManagedPosition {
+                position: snapshot.position.clone(),
+                tp_sl: None,
+                trailing_stop: None,
+                max_hold: None,
+                realized_usd_micros: snapshot.realized_usd_micros,
+                fees_usd_micros: snapshot.fees_usd_micros,
+                tips_usd_micros: snapshot.tips_usd_micros,
+                last_mark: None,
+            };
+            by_key.insert(key, snapshot.position.id);
+            by_id.insert(snapshot.position.id, managed);
         }
         Ok(())
     }
@@ -169,7 +208,7 @@ impl PositionBook {
         by_id.insert(position.id, managed.clone());
         drop(by_key);
         drop(by_id);
-        self.persist(&position)?;
+        self.persist(&managed)?;
         tracing::info!(position_id = ?position.id, venue = %position.venue, "positions: opened");
         Ok(managed)
     }
@@ -222,7 +261,7 @@ impl PositionBook {
             }
             managed.clone()
         };
-        self.persist(&updated.position)?;
+        self.persist(&updated)?;
         Ok(updated)
     }
 }
@@ -354,5 +393,50 @@ mod tests {
 
         let new_position = fixture_position(mint);
         assert!(book.open(new_position, None, None, None).is_ok());
+    }
+
+    #[test]
+    fn hydrate_loads_only_open_snapshots_by_key_and_by_id() {
+        let open_mint = fixture_mint();
+        let closed_mint = fixture_mint();
+        let mut open_position = fixture_position(open_mint);
+        open_position.size_token_amount = 777;
+        let mut closed_position = fixture_position(closed_mint);
+        closed_position.closed_at = Some(Utc::now());
+
+        let book = PositionBook::new();
+        book.hydrate(&[
+            storage::PositionSnapshot {
+                position: open_position.clone(),
+                realized_usd_micros: UsdMicros::from_usd(5.0).unwrap(),
+                fees_usd_micros: UsdMicros::from_usd(0.5).unwrap(),
+                tips_usd_micros: UsdMicros::ZERO,
+                recorded_at: Utc::now(),
+            },
+            storage::PositionSnapshot {
+                position: closed_position.clone(),
+                realized_usd_micros: UsdMicros::ZERO,
+                fees_usd_micros: UsdMicros::ZERO,
+                tips_usd_micros: UsdMicros::ZERO,
+                recorded_at: Utc::now(),
+            },
+        ])
+        .unwrap();
+
+        assert_eq!(book.open_positions().len(), 1);
+        let by_id = book.get(open_position.id).unwrap();
+        assert_eq!(by_id.position.size_token_amount, 777);
+        assert_eq!(by_id.realized_usd_micros, UsdMicros::from_usd(5.0).unwrap());
+        assert_eq!(
+            book.get_by_key(&PositionKey::Spot {
+                mint: open_mint,
+                venue: Venue::Pump
+            })
+            .unwrap()
+            .position
+            .id,
+            open_position.id
+        );
+        assert!(book.get(closed_position.id).is_err());
     }
 }

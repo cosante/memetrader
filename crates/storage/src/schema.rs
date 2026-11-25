@@ -17,7 +17,7 @@ use crate::Db;
 /// Current on-disk schema version this binary expects. Bump alongside a
 /// new entry in `migrate`'s migration list whenever a collection's shape
 /// changes in a way that needs a real migration step.
-pub const SCHEMA_VERSION: u64 = 1;
+pub const SCHEMA_VERSION: u64 = 2;
 
 pub(crate) const FILLS: TableDefinition<&str, &[u8]> = TableDefinition::new("fills");
 pub(crate) const POSITIONS: TableDefinition<&str, &[u8]> = TableDefinition::new("positions");
@@ -26,6 +26,12 @@ pub(crate) const LEDGER: TableDefinition<&str, &[u8]> = TableDefinition::new("le
 pub(crate) const SIGNALS: TableDefinition<&str, &[u8]> = TableDefinition::new("signals");
 pub(crate) const REPORTS: TableDefinition<&str, &[u8]> = TableDefinition::new("reports");
 pub(crate) const IDEMPOTENCY: TableDefinition<&str, &[u8]> = TableDefinition::new("idempotency");
+/// One scalar collection: the live portfolio's own persisted state
+/// (today, just `cash_usd_micros`, keyed by `portfolio::CASH_KEY`) — the
+/// other half of `positions`'s own snapshot table. Added 2026-11-25 so a
+/// fresh process reading the same store after a `paper --live` run picks
+/// up the real ending cash instead of resetting to a hardcoded default.
+pub(crate) const PORTFOLIO: TableDefinition<&str, &[u8]> = TableDefinition::new("portfolio");
 pub(crate) const MIGRATIONS: TableDefinition<u64, &str> = TableDefinition::new("__migrations");
 
 /// Every logical table name, used by `redb_backend::RedbTx`'s name-based
@@ -38,6 +44,7 @@ pub(crate) const ALL_TABLE_NAMES: &[&str] = &[
     "signals",
     "reports",
     "idempotency",
+    "portfolio",
 ];
 
 /// One materialized reporting row: a denormalized, query-friendly summary

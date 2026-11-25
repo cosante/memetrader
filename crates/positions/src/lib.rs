@@ -161,12 +161,28 @@ impl DefaultPositionManager {
     /// [`storage::ReportRow`]-free [`types::Position`] snapshot via
     /// `storage::Store::put_position_snapshot` — the exact write-through
     /// `storage/positions.rs`'s own doc comment describes as this
-    /// crate's job.
-    pub fn with_store(store: Arc<dyn storage::Store>) -> Self {
-        Self {
-            book: PositionBook::with_store(store),
+    /// crate's job — **and** the book starts pre-loaded from whatever
+    /// `store` already has: `store.latest_position_snapshots()`'s own
+    /// most-recent-per-id rows, for every position still open, go
+    /// straight into the new book via [`crate::book::PositionBook::
+    /// hydrate`] before this constructor returns.
+    ///
+    /// This is the fix for the real gap `plans/memetrader.md`'s
+    /// 2026-11-25 entry traced `/pnl`/`/positions` always reading
+    /// `$0`/empty back to: every prior caller of `with_store`-shaped
+    /// construction built a brand new, empty, in-memory book on every
+    /// process start, so a fresh `memetrader-api`/`cli`/`memetrader-mcp`
+    /// process never saw what the previous process's `paper --live`
+    /// run had already booked, even though the write side was already
+    /// persisting it correctly.
+    pub fn with_store(store: Arc<dyn storage::Store>) -> PositionResult<Self> {
+        let snapshots = store.latest_position_snapshots()?;
+        let book = PositionBook::with_store(store);
+        book.hydrate(&snapshots)?;
+        Ok(Self {
+            book,
             exit_policy: Box::new(DefaultExitPolicy),
-        }
+        })
     }
 
     /// Swaps in a non-default [`ExitPolicy`] (e.g. a strategy-specific
@@ -616,5 +632,86 @@ mod tests {
         assert_eq!(intents.len(), 1);
         assert_eq!(intents[0].reason, ExitReason::TakeProfit);
         assert_eq!(intents[0].position_id, managed.position.id);
+    }
+
+    /// Real regression test for the exact gap `plans/memetrader.md`'s
+    /// 2026-11-25 entry found: a position opened by one
+    /// `with_store`-backed manager must still be there, with its real
+    /// size/price/fees, when a brand new manager opens the same store.
+    #[test]
+    fn a_position_opened_with_one_store_backed_manager_survives_into_a_fresh_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("hydrate.redb");
+        let mint = fixture_mint();
+
+        let store: std::sync::Arc<dyn storage::Store> =
+            std::sync::Arc::new(storage::open(&db_path).unwrap());
+        let first = DefaultPositionManager::with_store(std::sync::Arc::clone(&store)).unwrap();
+        let opened = first
+            .open(
+                Venue::Pump,
+                mint,
+                Side::Buy,
+                1_000,
+                usd(1.0),
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        first
+            .record_fee(
+                opened.position.id,
+                &types::FeeLine {
+                    label: "jupiter_fee".to_string(),
+                    amount_usd_micros: usd(0.3),
+                },
+            )
+            .unwrap();
+        drop(first);
+
+        // A brand new manager over the *same* store, the same shape
+        // `cli::build_server`/`api::build_state` build on every fresh
+        // process start.
+        let second = DefaultPositionManager::with_store(store).unwrap();
+        let open_positions = second.open_positions();
+        assert_eq!(open_positions.len(), 1);
+        assert_eq!(open_positions[0].position.id, opened.position.id);
+        assert_eq!(open_positions[0].position.size_token_amount, 1_000);
+        assert_eq!(open_positions[0].fees_usd_micros, usd(0.3));
+
+        // `get` by the same id works too, not just the open-positions list.
+        let fetched = second.get(opened.position.id).unwrap();
+        assert_eq!(fetched.position.avg_entry_price_usd_micros, usd(1.0));
+    }
+
+    #[test]
+    fn a_closed_position_is_not_rehydrated_into_the_open_book() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("hydrate_closed.redb");
+        let mint = fixture_mint();
+
+        let store: std::sync::Arc<dyn storage::Store> =
+            std::sync::Arc::new(storage::open(&db_path).unwrap());
+        let first = DefaultPositionManager::with_store(std::sync::Arc::clone(&store)).unwrap();
+        let opened = first
+            .open(
+                Venue::Pump,
+                mint,
+                Side::Buy,
+                1_000,
+                usd(1.0),
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        first
+            .close(opened.position.id, usd(1.1), Utc::now())
+            .unwrap();
+        drop(first);
+
+        let second = DefaultPositionManager::with_store(store).unwrap();
+        assert!(second.open_positions().is_empty());
     }
 }

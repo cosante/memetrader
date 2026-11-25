@@ -148,7 +148,11 @@ mod tests {
         fn record_failed_tx_cost(&self, _: &types::FailedTxCost) -> storage::StorageResult<()> {
             Ok(())
         }
-        fn put_position_snapshot(&self, _: &types::Position) -> storage::StorageResult<()> {
+        fn put_position_snapshot(
+            &self,
+            _: &types::Position,
+            _: storage::PositionAccounting,
+        ) -> storage::StorageResult<()> {
             Ok(())
         }
         fn position_history(
@@ -156,6 +160,17 @@ mod tests {
             _: types::PositionId,
         ) -> storage::StorageResult<Vec<storage::PositionSnapshot>> {
             Ok(Vec::new())
+        }
+        fn latest_position_snapshots(
+            &self,
+        ) -> storage::StorageResult<Vec<storage::PositionSnapshot>> {
+            Ok(Vec::new())
+        }
+        fn set_portfolio_cash(&self, _: types::UsdMicros) -> storage::StorageResult<()> {
+            Ok(())
+        }
+        fn portfolio_cash(&self) -> storage::StorageResult<Option<types::UsdMicros>> {
+            Ok(None)
         }
         fn cast_vote(&self, _: &storage::VoteRecord) -> storage::StorageResult<()> {
             Ok(())

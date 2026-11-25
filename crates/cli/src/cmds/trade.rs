@@ -127,9 +127,15 @@ pub fn run(command: TradeCommand, server: &McpServer) -> serde_json::Value {
             let ledger = monetization::DefaultLedger::new(&*server.store);
             let realized =
                 types::UsdMicros::from_usd(realized_usd).unwrap_or(types::UsdMicros::ZERO);
+            // No `--price`/`--size` flag exists on this manual/debug
+            // subcommand (its `intent` above is a synthetic stand-in —
+            // random mint, zero lamports), so there is no real fill to
+            // hand `execute_trade` without fabricating one; see that
+            // function's own doc comment for why `None` is correct
+            // here, not a gap.
             serde_json::json!(mcp_server::envelope::wrap(
                 "execute_trade",
-                trade_tool::execute_trade(&ledger, &intent, realized)
+                trade_tool::execute_trade(&ledger, &intent, realized, None)
             ))
         }
     }

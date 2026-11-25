@@ -27,12 +27,28 @@ fn main() {
             .unwrap_or_else(|_| default_policy())
     };
 
-    let positions: Arc<dyn positions::PositionManager> =
-        Arc::new(positions::DefaultPositionManager::new());
-    let portfolio: Arc<dyn portfolio::PortfolioView> = Arc::new(portfolio::DefaultPortfolio::new(
-        Arc::new(positions::DefaultPositionManager::new()),
-        types::UsdMicros::ZERO,
-    ));
+    // Hydrated from whatever a prior process already persisted to
+    // `db_path` — see `cli::build_server`'s own doc comment for the
+    // "two separate position managers" bug this fixes, and
+    // `positions`/`portfolio`'s own `with_store` doc comments.
+    let store_dyn: Arc<dyn storage::Store> = store.clone();
+    let positions: Arc<dyn positions::PositionManager> = Arc::new(
+        positions::DefaultPositionManager::with_store(store_dyn.clone()).unwrap_or_else(|e| {
+            eprintln!("memetrader-mcp: could not hydrate positions from {db_path}: {e}");
+            std::process::exit(1);
+        }),
+    );
+    let portfolio: Arc<dyn portfolio::PortfolioView> = Arc::new(
+        portfolio::DefaultPortfolio::with_store(
+            Arc::clone(&positions),
+            store_dyn,
+            types::UsdMicros::ZERO,
+        )
+        .unwrap_or_else(|e| {
+            eprintln!("memetrader-mcp: could not hydrate portfolio cash from {db_path}: {e}");
+            std::process::exit(1);
+        }),
+    );
 
     let server = McpServer::new(store, portfolio, positions, policy);
 

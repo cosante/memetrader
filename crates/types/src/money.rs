@@ -85,6 +85,17 @@ impl TokenAmount {
 #[serde(transparent)]
 pub struct UsdMicros(pub i64);
 
+impl Default for UsdMicros {
+    /// Zero, same as [`UsdMicros::ZERO`] — lets a `#[serde(default)]`
+    /// field (e.g. `storage::PositionSnapshot`'s accounting fields,
+    /// added so an older on-disk snapshot without them still decodes)
+    /// fall back to a real zero instead of requiring a hand-written
+    /// default function.
+    fn default() -> Self {
+        Self::ZERO
+    }
+}
+
 impl UsdMicros {
     pub const PER_USD: i64 = 1_000_000;
     pub const ZERO: UsdMicros = UsdMicros(0);
