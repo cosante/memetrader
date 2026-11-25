@@ -22,6 +22,15 @@ pub enum TelebotError {
     #[error("telebot: telegram API error calling {method}: {detail}")]
     TelegramApi { method: String, detail: String },
 
+    /// A `memetrader-api` call (`/status`, `/pnl`, `/positions`) failed
+    /// — server unreachable, non-2xx status, or a response body that
+    /// did not deserialize into the expected type. Kept distinct from
+    /// [`Self::TelegramApi`] so a reply can never conflate "the
+    /// Telegram Bot API is down" with "the owner's own paper engine is
+    /// down", two very different things to debug.
+    #[error("telebot: memetrader-api error calling {endpoint}: {detail}")]
+    ApiClient { endpoint: String, detail: String },
+
     #[error("telebot: {0}")]
     Invalid(&'static str),
 }

@@ -7638,6 +7638,9 @@ version = "0.1.0"
 dependencies = [
  "backtest",
  "chrono",
+ "portfolio",
+ "positions",
+ "report",
  "reqwest",
  "serde",
  "serde_json",

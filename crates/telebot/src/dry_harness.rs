@@ -7,18 +7,35 @@
 
 use backtest::Tick;
 
+use crate::api_client::ApiClient;
 use crate::commands::handle_command;
 use crate::config::TelebotConfig;
 
-pub const DEFAULT_SCRIPT: &[&str] = &["/start", "/fees", "/backtest", "/help", "/does_not_exist"];
+pub const DEFAULT_SCRIPT: &[&str] = &[
+    "/start",
+    "/fees",
+    "/backtest",
+    "/status",
+    "/pnl",
+    "/positions",
+    "/help",
+    "/does_not_exist",
+];
 
 /// Runs every command in `script` through [`handle_command`], printing
 /// each command and its reply. Returns every reply, so a caller (or a
-/// test) can assert on them instead of only on stdout.
-pub fn run_script(script: &[&str], config: &TelebotConfig, ticks: &[Tick]) -> Vec<String> {
+/// test) can assert on them instead of only on stdout. `api` is
+/// forwarded as-is to `handle_command` — `None` when no real
+/// `memetrader-api` is reachable, same as the real Telegram loop.
+pub fn run_script(
+    script: &[&str],
+    config: &TelebotConfig,
+    ticks: &[Tick],
+    api: Option<&ApiClient>,
+) -> Vec<String> {
     let mut replies = Vec::with_capacity(script.len());
     for command in script {
-        let reply = handle_command(command, config, ticks);
+        let reply = handle_command(command, config, ticks, api);
         println!("> {command}\n{reply}\n");
         replies.push(reply);
     }
@@ -45,7 +62,7 @@ mod tests {
             .collect();
 
         let config = TelebotConfig::conservative_default();
-        let replies = run_script(DEFAULT_SCRIPT, &config, &ticks);
+        let replies = run_script(DEFAULT_SCRIPT, &config, &ticks, None);
         assert_eq!(replies.len(), DEFAULT_SCRIPT.len());
         assert!(replies.iter().all(|r| r.contains("PAPER MODE")));
     }
