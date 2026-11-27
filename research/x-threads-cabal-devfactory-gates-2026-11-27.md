@@ -51,5 +51,61 @@ J7 Tracker, Trackr, Uxento, Legend, Axiom (+ GMGN, Padre already used). Study fo
 | Late zone (mcap/ATH ≥ 0.8) | no | add, ATH from GeckoTerminal OHLCV since first trade |
 | Clock (ATH > 2 h old, < 30% of it) | partly (pool < 48 h, age score) | add the hard gate |
 | Event coins | no | low priority |
-| Exit rule | half at 2x + 35% trail on the rest + 0.7 stop (CFG tpHalf/trail/stop) | **replay our own closed trades through "trailing 20%" and "2x all + -50% all" before changing; their data puts our rule near the -30% row** |
+| Exit rule | half at 2x + 35% trail on the rest + 0.7 stop (CFG tpHalf/trail/stop) | **DONE 2026-11-27 (replay below) — real result, not applied yet** |
 | Morning "rejected then ran" report | no | add to the daily log summary |
+
+## Exit-rule replay vs real price data (2026-11-27, read-only — MEME-ANA)
+
+Replayed our own closed trades against **real GeckoTerminal minute OHLCV** for each trade's exact
+mint + real holding window (not estimated) — the thing this file's gap table flagged as needed
+before touching CFG.
+
+**Dataset**: `bot.log`/`trades.log`/`approved-trades.json` list 9 real closed trades total
+(Max, mihao, HUNG, TROLL, neet, DacityCoin, FOOD, HOGE, Santaball — all 0.05 SOL tickets). Only
+**5 of 9** (mihao, HUNG, FOOD, HOGE, Santaball) have both a mint address and an entry timestamp
+logged — the other 4 (Max, TROLL, neet, DacityCoin) were already open when `bot.log` starts
+(2026-11-11T22:41Z shows "positions 4" on its very first line) and the bot's `BUY`/`SELL` lines
+never print a mint for them, so their real price path can't be looked up. **Real gap found**:
+`bot.mjs`'s `SELL`/`AUTO-BUY` log lines should always include the mint address (some already do,
+some don't) — flagged as a fix, not applied this pass (log-format change only, no risk to real
+money, but left untouched to keep this pass strictly read-only as instructed).
+
+For the 5 replayable trades, fetched real per-minute OHLCV (`api.geckoterminal.com`, pool looked
+up per mint, `/ohlcv/minute` for the exact buy→sell window) and simulated two alternative exit
+rules candle-by-candle against the same real price path our bot actually traded:
+
+| Trade | Real result (ours) | 20%-trailing-from-peak | 2x-all / -50%-all |
+|---|---|---|---|
+| mihao | **-31%** (STOP) | **+8%** (triggered 326min in) | -27% (never triggered in-window, mark-to-close) |
+| HUNG | **-35%** (STOP) | **+8%** (triggered 6min in) | -39% (never triggered, mark-to-close) |
+| FOOD | **-31%** (STOP) | **-13%** (triggered 43min in) | -33% (never triggered, mark-to-close) |
+| HOGE | **-30%** (STOP) | **-10%** (triggered 79min in) | -30% (never triggered, mark-to-close) |
+| Santaball | **+18%** (TPSMALL) | -9% (triggered 12min in) | +13% (never triggered, mark-to-close) |
+| **Average** | **-21.8%** | **-3.3%** | -23.3% |
+
+**Real finding**: a 20%-trailing-stop-from-peak would have beaten our actual live rule on **4 of
+5** trades — on every real loser, price ran up above entry first, peaked, then reversed, and a
+trailing stop exits on the way down far earlier than our flat 0.7x hard stop does. It only loses
+to our real rule on the 1 real winner (Santaball): our `tpSmall=1.15x` quick-profit-lock banked
++18% in 23 minutes; a pure trailing stop would have ridden it past the peak and given back the
+gain to -9%. The 2x-all/-50%-all rule never actually triggered within any of the 5 real holding
+windows (the "-23.3%" shown for it is just mark-to-market at our bot's real exit moment, not a
+completed trade under that rule — a genuinely weaker/unfair comparison, flagged honestly rather
+than presented as equal-footing).
+
+**Recommendation (not applied)**: replace the flat `stop:0.7` with a 20%-trailing-from-peak stop,
+**keep `tpSmall:1.15` unchanged** (it's what won on Santaball) — i.e. only change the downside
+exit, not the quick-profit-lock. **Jev-scored before touching anything** (`jev-1.14.0`,
+`api.typesafe.ai/v1/systemone`, noul question): probability of "apply this now" = **0.39** — Jev
+leans against applying immediately off a 5-trade sample, consistent with this file's own earlier
+rule ("exit changes touch real money, each needs a paper replay first", not "apply on first
+replay"). **No change made to `~/.padre-bot/bot.mjs` or any CFG this pass** — this is a read-only
+analysis + a ready, evidence-backed, Jev-scored candidate for the next session to pick up once
+either more real closed trades accumulate (to grow past n=5) or the owner explicitly says to apply
+it. AUTO-mode trade caps were not touched; no new trades were placed to produce this analysis —
+it replays the 5 trades that had already closed.
+
+Raw working data (real API responses, not fabricated) lived at `/tmp/meme_replay/` on this
+machine (entry/pool lookups + raw minute candles + simulation scripts) — rerun the same method
+anytime by mint+buy/sell timestamp: `curl https://api.geckoterminal.com/api/v2/networks/solana/tokens/<mint>/pools`
+then `.../pools/<pool>/ohlcv/minute?aggregate=1&before_timestamp=<sell_ts+120>&limit=<span_min+20>`.
