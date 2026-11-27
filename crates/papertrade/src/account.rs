@@ -147,10 +147,16 @@ impl PaperAccount {
         match outcome {
             FillOutcome::Failed { tip_burned } => {
                 self.cash_usd_micros = self.cash_usd_micros.checked_sub_saturating(tip_burned);
-                self.tip_lines.push(types::TipLine {
-                    amount_usd_micros: tip_burned,
-                    landed: false,
-                });
+                // MEME-1: a failed send's burned tip is recorded exactly
+                // once, via `failed_tx_costs` below — not also as a
+                // `TipLine(landed: false)`. `pnl_snapshot`'s `tips_total`
+                // sums every `tip_lines` entry regardless of `landed`, so
+                // pushing both here meant `net_usd_micros` subtracted the
+                // same burned tip twice (see `types::PnlSnapshot::
+                // net_usd_micros` and `crates/cli/src/cmds/paper/live.rs`'s
+                // `sync_shared_book`, which mirrored the same double
+                // subtraction on purpose to stay in sync — now correct
+                // without touching either formula).
                 self.failed_tx_costs.push(FailedTxCost {
                     intent_id: types::IntentId::new(),
                     reason: "simulated failed send".into(),
@@ -238,10 +244,16 @@ impl PaperAccount {
         match outcome {
             FillOutcome::Failed { tip_burned } => {
                 self.cash_usd_micros = self.cash_usd_micros.checked_sub_saturating(tip_burned);
-                self.tip_lines.push(types::TipLine {
-                    amount_usd_micros: tip_burned,
-                    landed: false,
-                });
+                // MEME-1: a failed send's burned tip is recorded exactly
+                // once, via `failed_tx_costs` below — not also as a
+                // `TipLine(landed: false)`. `pnl_snapshot`'s `tips_total`
+                // sums every `tip_lines` entry regardless of `landed`, so
+                // pushing both here meant `net_usd_micros` subtracted the
+                // same burned tip twice (see `types::PnlSnapshot::
+                // net_usd_micros` and `crates/cli/src/cmds/paper/live.rs`'s
+                // `sync_shared_book`, which mirrored the same double
+                // subtraction on purpose to stay in sync — now correct
+                // without touching either formula).
                 self.failed_tx_costs.push(FailedTxCost {
                     intent_id: types::IntentId::new(),
                     reason: "simulated failed send".into(),
@@ -503,6 +515,68 @@ mod tests {
             .buy(&tick(&mint, 1.0), 5.0, &model, &mut rng)
             .unwrap();
         assert_eq!(account.cash_usd_micros(), UsdMicros::ZERO);
+    }
+
+    /// MEME-1 regression guard: a single failed send's burned tip must
+    /// leave net P&L exactly once, not twice. Before the fix, the
+    /// `Failed` branch pushed the same `tip_burned` amount into both
+    /// `tip_lines` (summed into `tips_usd_micros`) and `failed_tx_costs`
+    /// (summed into `failed_tx_cost_usd_micros`), so
+    /// `PnlSnapshot::net_usd_micros` subtracted it twice (net P&L of
+    /// -$0.04 instead of the real -$0.02 for a $0.02 tip). After the
+    /// fix, `tip_lines` only ever contains landed tips, so the burned
+    /// tip is counted exactly once via `failed_tx_cost_usd_micros`.
+    #[test]
+    fn failed_send_tip_is_subtracted_from_net_pnl_exactly_once() {
+        let mint = Pubkey::new_unique().to_string();
+        let starting_cash = UsdMicros::from_usd(1_000.0).unwrap();
+        let mut account = PaperAccount::new(StrategyId::new(), Venue::Pump, starting_cash);
+        let tip_usd_micros: i64 = 20_000; // $0.02, same as CostModel::conservative_default's tip.
+        let model = CostModel {
+            fee_bps: 0,
+            base_slippage_bps: 0,
+            impact_bps_per_pct_of_liquidity: 0,
+            reference_liquidity_usd: 1_000_000.0,
+            tip_usd_micros,
+            failed_tx_rate: 1.0, // force every attempt to fail.
+        };
+        let mut rng = always_lands(); // RNG is irrelevant once failed_tx_rate == 1.0.
+
+        account
+            .buy(&tick(&mint, 1.0), 0.5, &model, &mut rng)
+            .unwrap();
+
+        // Exactly one itemized record of the failed send's cost, not two.
+        assert_eq!(
+            account.tip_lines.len(),
+            0,
+            "a failed send must not also push a TipLine"
+        );
+        assert_eq!(account.failed_tx_costs.len(), 1);
+        assert_eq!(
+            account.failed_tx_costs[0].cost_usd_micros,
+            UsdMicros(tip_usd_micros)
+        );
+
+        let snapshot = account.pnl_snapshot(Utc::now(), 1.0).unwrap();
+        assert_eq!(snapshot.tips_usd_micros, UsdMicros::ZERO);
+        assert_eq!(
+            snapshot.failed_tx_cost_usd_micros,
+            UsdMicros(tip_usd_micros)
+        );
+
+        let net = snapshot.net_usd_micros().unwrap();
+        // realized_usd_micros == 0, unrealized == 0 (no fill landed, no
+        // position opened), fees == 0: net P&L must be exactly
+        // -tip_usd_micros, not -2*tip_usd_micros.
+        assert_eq!(net, UsdMicros(-tip_usd_micros));
+
+        // Cash was debited by exactly the tip once (checked_sub_saturating
+        // in the Failed branch), matching net P&L for this single attempt.
+        assert_eq!(
+            account.cash_usd_micros(),
+            (starting_cash - UsdMicros(tip_usd_micros)).unwrap()
+        );
     }
 
     #[test]

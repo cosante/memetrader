@@ -185,18 +185,16 @@ async fn poll_and_trade(
 /// `fees_usd_micros`/`tips_usd_micros`/`failed_tx_cost_usd_micros` are
 /// subtracted from cash exactly the way `types::PnlSnapshot::
 /// net_usd_micros` (the same formula `net_pnl_usd_micros` below, and
-/// so the ledger entry this run books, already uses) subtracts them —
-/// including that function's own pre-existing double subtraction of a
-/// failed send's burned tip (once via `tips_usd_micros`, which already
-/// includes every `landed: false` tip line, and again via
-/// `failed_tx_cost_usd_micros`, which records the identical amount).
-/// Deliberately *not* fixed here: this function's whole job is to make
-/// `portfolio.equity() - starting_cash` land on the exact same number
-/// the ledger already booked, so a `get_ledger`/`get_pnl` cross-check
-/// after a run agrees — fixing the double count would make this
-/// function "more correct" in isolation while silently breaking that
-/// agreement. Flagged in `plans/memetrader.md` as a real, separate,
-/// pre-existing bug for a future session instead.
+/// so the ledger entry this run books, already uses) subtracts them.
+///
+/// MEME-1 (fixed): a failed send's burned tip used to appear both as a
+/// `TipLine(landed: false)` (summed into `tips_usd_micros`) and as a
+/// `FailedTxCost` (summed into `failed_tx_cost_usd_micros`), so this
+/// loop and `net_usd_micros` both subtracted it twice. The fix lives at
+/// the source — `papertrade::account`'s `Failed` branches no longer
+/// push a `TipLine` for a failed send — so `account.tip_lines` now only
+/// ever contains landed tips, and this loop and `net_usd_micros` agree
+/// on a failed send's cost without either formula needing to change.
 fn sync_shared_book(
     server: &McpServer,
     venue: Venue,
