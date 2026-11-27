@@ -1,14 +1,13 @@
-//! Hook so a future `report`/`notify` crate (FP-37/FP-38, not yet built)
-//! can learn a trip happened and tell the owner, without this crate
-//! depending on either of them.
+//! Hook so a `report`/`notify` crate can learn a trip happened and tell
+//! the owner, without this crate depending on it.
 //!
-//! For now, every trip is logged through `logredact` (same redaction
-//! every other binary in this workspace gets) via [`TracingTripObserver`],
-//! the one [`TripObserver`] this crate wires up on its own. When
-//! `notify` exists it can implement [`TripObserver`] itself (e.g. to
-//! push a message to the owner) and be handed to
-//! [`crate::FileKillSwitch`] in place of, or alongside, the tracing one
-//! — this module's trait is the seam for that, not a hard dependency.
+//! By default, every trip is logged through `logredact` (same
+//! redaction every other binary in this workspace gets) via
+//! [`TracingTripObserver`] — see [`crate::FileKillSwitch::new`].
+//! [`crate::FileKillSwitch::with_observer`] (MEME-2) lets a binary that
+//! depends on `notify` hand in `notify::DefaultNotifier` (or any other
+//! [`TripObserver`]) instead, so a real trip can produce a durable
+//! file/email notice rather than only a tracing log line.
 
 use crate::Trip;
 
@@ -32,11 +31,6 @@ impl TripObserver for TracingTripObserver {
             "kill switch tripped"
         );
     }
-}
-
-/// Called by [`crate::FileKillSwitch::trip`] after a successful write.
-pub(crate) fn notify_trip(trip: &Trip) {
-    TracingTripObserver.on_trip(trip);
 }
 
 #[cfg(test)]

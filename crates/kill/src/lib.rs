@@ -162,14 +162,48 @@ pub trait KillSwitch {
 /// (signer, lander, launch, the owner CLI, ...) that constructs one of
 /// these against the same path sees the same state immediately,
 /// including across a crash or a fresh restart.
-#[derive(Debug, Clone)]
+///
+/// MEME-2: `trip` used to call a hardcoded, module-private
+/// `notify::notify_trip` (itself hardcoded to
+/// [`notify::TracingTripObserver`]), so [`notify::TripObserver`]'s own
+/// documented extension seam — letting a real `notify` crate (file +
+/// email to the owner) learn about a trip — was unreachable from any
+/// binary. `FileKillSwitch` now holds an `Arc<dyn TripObserver>`
+/// (defaulting to [`notify::TracingTripObserver`] via [`Self::new`]/
+/// [`Self::at_default_path`], so every existing call site keeps
+/// today's tracing-only behavior unchanged), and [`Self::with_observer`]
+/// lets a binary that depends on a real notifier (e.g. `notify`'s
+/// `DefaultNotifier`) wire it in instead.
+#[derive(Clone)]
 pub struct FileKillSwitch {
     path: KillFilePath,
+    observer: std::sync::Arc<dyn notify::TripObserver>,
+}
+
+impl std::fmt::Debug for FileKillSwitch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileKillSwitch")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
 }
 
 impl FileKillSwitch {
+    /// Same default behavior as before this type grew an injectable
+    /// observer: trips are logged via [`notify::TracingTripObserver`]
+    /// only. See [`Self::with_observer`] to wire a different one.
     pub fn new(path: KillFilePath) -> Self {
-        Self { path }
+        Self::with_observer(path, std::sync::Arc::new(notify::TracingTripObserver))
+    }
+
+    /// Like [`Self::new`], but notifies `observer` instead of (or, if
+    /// the observer itself fans out, in addition to)
+    /// [`notify::TracingTripObserver`] on every trip.
+    pub fn with_observer(
+        path: KillFilePath,
+        observer: std::sync::Arc<dyn notify::TripObserver>,
+    ) -> Self {
+        Self { path, observer }
     }
 
     /// Resolve from [`KILL_PATH_ENV`], falling back to `data/KILL`. The
@@ -192,7 +226,7 @@ impl KillSwitch for FileKillSwitch {
     fn trip(&self, reason: KillReason) -> KillResult<Trip> {
         let trip = Trip::now(reason);
         file::write_trip(self.path.as_path(), &trip)?;
-        notify::notify_trip(&trip);
+        self.observer.on_trip(&trip);
         Ok(trip)
     }
 }
@@ -282,6 +316,41 @@ mod tests {
 
         let state = switch.state().unwrap();
         assert_eq!(state.trip.unwrap().reason.label(), "automated");
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// MEME-2 guard: a `FileKillSwitch` built with `with_observer` must
+    /// actually call that observer on trip, not only the hardcoded
+    /// `TracingTripObserver` — proving the extension seam this crate's
+    /// `notify` module always documented is now reachable from outside.
+    #[test]
+    fn with_observer_notifies_the_injected_observer_on_trip() {
+        use notify::TripObserver;
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Default)]
+        struct RecordingObserver {
+            seen: Arc<Mutex<Vec<KillReason>>>,
+        }
+        impl TripObserver for RecordingObserver {
+            fn on_trip(&self, trip: &Trip) {
+                self.seen.lock().unwrap().push(trip.reason.clone());
+            }
+        }
+
+        let path = unique_temp_path("observer");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let observer = Arc::new(RecordingObserver { seen: seen.clone() });
+        let switch = FileKillSwitch::with_observer(KillFilePath::new(path.clone()), observer);
+
+        switch
+            .trip(OwnerTrip(Some("owner pulled it".into())).into_reason())
+            .unwrap();
+
+        let recorded = seen.lock().unwrap();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].label(), "owner-manual");
 
         let _ = std::fs::remove_file(&path);
     }
