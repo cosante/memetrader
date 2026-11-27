@@ -6,12 +6,17 @@
 //! these values — there is no hardcoded ceiling anywhere.
 
 use serde::{Deserialize, Serialize};
-use types::Lamports;
+use types::{
+    Lamports, DEFAULT_MAX_DAILY_LOSS_LAMPORTS, DEFAULT_MAX_LAMPORTS_PER_TRADE,
+    DEFAULT_MAX_LAUNCHES_PER_DAY, DEFAULT_MAX_OPEN_POSITIONS,
+};
 
 /// Owner-set risk caps. Defaults match `DECISIONS.md` item 4's
-/// "default tiny-live caps (owner to confirm)" — the same numbers
-/// `types::PublicPolicyView::conservative_default` already uses, so a
-/// freshly loaded policy with no `[caps]` section at all behaves
+/// "default tiny-live caps (owner to confirm)" — MEME-3: the four
+/// numbers this shares with `types::PublicPolicyView::conservative_default`
+/// are read from `types::policy_view`'s own named constants (not
+/// re-hardcoded here), so a freshly loaded policy with no `[caps]`
+/// section at all is guaranteed, not just intended, to behave
 /// identically to that crate's built-in fallback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps {
@@ -33,12 +38,12 @@ impl Caps {
     /// constraint until they explicitly raise it.
     pub fn conservative_default() -> Self {
         Self {
-            max_lamports_per_trade: Lamports(10_000_000), // 0.01 SOL
-            max_daily_loss_lamports: Lamports(100_000_000), // 0.1 SOL
-            max_open_positions: 3,
+            max_lamports_per_trade: DEFAULT_MAX_LAMPORTS_PER_TRADE,
+            max_daily_loss_lamports: DEFAULT_MAX_DAILY_LOSS_LAMPORTS,
+            max_open_positions: DEFAULT_MAX_OPEN_POSITIONS,
             max_slippage_bps: 100,                 // 1%
             max_tip_lamports: Lamports(1_000_000), // 0.001 SOL
-            max_launches_per_day: 0,
+            max_launches_per_day: DEFAULT_MAX_LAUNCHES_PER_DAY,
         }
     }
 
@@ -92,5 +97,20 @@ mod tests {
     fn zero_launches_per_day_default_permits_no_launches() {
         let caps = Caps::conservative_default();
         assert!(!caps.permits_launch_count(0));
+    }
+
+    /// MEME-3 guard: `Caps::conservative_default()` and
+    /// `types::PublicPolicyView::conservative_default()` must stay
+    /// equal on every field they share. Both now read the same four
+    /// `types::DEFAULT_MAX_*` constants, so this can only fail again if
+    /// a future edit re-hardcodes one side without the other.
+    #[test]
+    fn matches_public_policy_view_conservative_default() {
+        let caps = Caps::conservative_default();
+        let view = types::PublicPolicyView::conservative_default();
+        assert_eq!(caps.max_lamports_per_trade, view.max_lamports_per_trade);
+        assert_eq!(caps.max_daily_loss_lamports, view.max_daily_loss_lamports);
+        assert_eq!(caps.max_open_positions, view.max_open_positions);
+        assert_eq!(caps.max_launches_per_day, view.max_launches_per_day);
     }
 }

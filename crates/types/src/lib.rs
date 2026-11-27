@@ -39,7 +39,10 @@ pub use mint::{Mint, TokenProgramKind};
 pub use mode::Mode;
 pub use money::{AccountLamports, Lamports, MoneyLike, TokenAmount, UsdMicros};
 pub use pnl::{FailedTxCost, FeeLine, Fill, PnlSnapshot, TipLine};
-pub use policy_view::PublicPolicyView;
+pub use policy_view::{
+    PublicPolicyView, DEFAULT_MAX_DAILY_LOSS_LAMPORTS, DEFAULT_MAX_LAMPORTS_PER_TRADE,
+    DEFAULT_MAX_LAUNCHES_PER_DAY, DEFAULT_MAX_OPEN_POSITIONS,
+};
 pub use position::{average_in, Position, PositionId};
 pub use result::{SimulationOutcome, ToolResult};
 pub use side::{ReduceOnly, Side};
