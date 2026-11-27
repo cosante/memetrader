@@ -13,8 +13,7 @@ use mcp_server::McpServer;
 fn main() {
     tracing_subscriber::fmt().with_writer(io::stderr).init();
 
-    let db_path = std::env::var("MEMETRADER_DB_PATH")
-        .unwrap_or_else(|_| "./data/memetrader.redb".to_string());
+    let db_path = storage::resolve_db_path();
     let store = Arc::new(storage::open(&db_path).unwrap_or_else(|e| {
         eprintln!("memetrader-mcp: could not open store at {db_path}: {e}");
         std::process::exit(1);

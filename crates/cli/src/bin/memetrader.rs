@@ -6,8 +6,7 @@ use cli::{build_server, dispatch, Cli, Output};
 
 fn main() {
     let cli = Cli::parse();
-    let db_path = std::env::var("MEMETRADER_DB_PATH")
-        .unwrap_or_else(|_| "./data/memetrader.redb".to_string());
+    let db_path = storage::resolve_db_path();
 
     let server = match build_server(&db_path) {
         Ok(s) => s,

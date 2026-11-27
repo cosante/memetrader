@@ -57,6 +57,21 @@ pub struct Db {
     pub(crate) path: PathBuf,
 }
 
+/// Env var every binary may set to point at a shared store path,
+/// mirroring `policy::POLICY_PATH_ENV`'s pattern for the policy file.
+pub const DB_PATH_ENV: &str = "MEMETRADER_DB_PATH";
+/// Default store path when [`DB_PATH_ENV`] is unset, relative to the
+/// process's current working directory.
+pub const DEFAULT_DB_PATH: &str = "./data/memetrader.redb";
+
+/// Resolve the store path the same way every binary in this workspace
+/// does: [`DB_PATH_ENV`] if set, else [`DEFAULT_DB_PATH`]. The one
+/// place that name and default should be spelled out — binaries
+/// should call this instead of re-reading `DB_PATH_ENV` themselves.
+pub fn resolve_db_path() -> String {
+    std::env::var(DB_PATH_ENV).unwrap_or_else(|_| DEFAULT_DB_PATH.to_string())
+}
+
 /// Open (creating if absent) the redb-backed store at `path`, applying
 /// every pending migration before returning. This is the one entry
 /// point every other memetrader crate should use — do not construct a
