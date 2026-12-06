@@ -52,5 +52,9 @@ https://github.com/cosante/memetrader-live-v1
 
 ## Demo video
 
-Carried over from live-v1's recording (93s, silent terminal recording, no
-voiceover): https://github.com/cosante/memetrader-live-v1/blob/main/assets/demo.mp4
+132s, 1920x1080, silent (no voiceover), code-rendered from real captured
+CLI/test/journal output — `memetrader --help`/`trade propose`/`paper`,
+the exit-policy replay leaderboard, the live `memetrader-shadow`
+decisions journal, the `simulate` crate's real test suite, and honest
+live-v1 context:
+https://github.com/cosante/memetrader/blob/main/docs/demo/memetrader-trading-demo.mp4

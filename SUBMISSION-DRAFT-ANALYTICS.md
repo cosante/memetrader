@@ -62,8 +62,8 @@ market data, not a generic multi-chain report.
   Dashboard → Add New Key) and setting `COINGECKO_API_KEY` in `.env`
   upgrades the same binary to the Onchain DEX path automatically, no code
   change needed. Logged in `plans/REMINDERS.md`.
-- **No demo video recorded yet** — the one remaining build item before
-  this can actually be submitted (the form requires a video link).
+- **Demo video recorded 2026-12-06** (see below) — the submission form's
+  remaining required field is filled.
 
 ## Team members' X handles
 
@@ -75,7 +75,10 @@ https://github.com/cosante/memetrader (crate: `crates/gecko_analytics`)
 
 ## Demo video
 
-Not yet recorded — owner-only step, logged in `plans/REMINDERS.md`.
+80s, 1920x1080, silent (no voiceover), code-rendered from a real live
+`cargo run -p gecko_analytics --bin longtail_analytics` run (keyless
+`/coins/markets` fallback) and its real 100-coin scored report:
+https://github.com/cosante/memetrader/blob/main/docs/demo/memetrader-analytics-demo.mp4
 
 ## Any feedback on building with CoinGecko API?
 
