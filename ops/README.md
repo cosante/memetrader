@@ -50,6 +50,31 @@ runs once and exits) — start it directly or put it behind its own
 timer the same way `memetrader-report.timer` already wraps
 `memetrader-report.service`. See each unit file's own comments.
 
+## Running continuously on this Mac (launchd, not systemd)
+
+The one real long-running daemon in this workspace today is
+`memetrader-shadow` (crate `shadow`, FP/task "Coder LIVE" 2026-12-06):
+polls the same free public sources the TS bot polls, runs the real
+`risk` gates, opens paper-only positions, journals every decision to
+`data/shadow/shadow.sqlite3`. It never signs, never sends — see
+`crates/shadow/README.md`. This Mac uses `launchd`, not `systemd`, so
+its unit lives at `ops/launchd/com.memetrader.shadow.plist`:
+
+The checked-in plist is a template (`__REPO_ROOT__`/`__HOME__`
+placeholders, no machine-specific path baked in) — substitute at
+install time:
+
+```sh
+sed -e "s#__REPO_ROOT__#$(pwd)#g" -e "s#__HOME__#$HOME#g" \
+  ops/launchd/com.memetrader.shadow.plist > ~/Library/LaunchAgents/com.memetrader.shadow.plist
+launchctl load ~/Library/LaunchAgents/com.memetrader.shadow.plist
+launchctl list | grep com.memetrader.shadow
+tail -f ~/Library/Logs/memetrader-shadow.out.log
+```
+
+Low priority by design (`Nice 10`, `ProcessType Background`) — see the
+plist's own header comment for the full install/stop/proof commands.
+
 ## What this tree will never do
 
 No unit or script bakes a secret — the keystore passphrase reaches

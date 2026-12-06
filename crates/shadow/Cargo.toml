@@ -1,0 +1,37 @@
+[package]
+name = "shadow"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "memetrader shadow mode: a long-running process that watches the same free, keyless public sources the TS live bot (~/.padre-bot/bot.mjs) watches — DexScreener, Jupiter's lite-api, pump.fun's own on-chain bonding-curve accounts, and public Solana RPC for this workspace's `risk` safety gates — and opens PAPER positions only, through `papertrade::PaperEngine`. Never signs, never sends a real transaction: this crate has no dependency on `signer`, `keystore`, `kill`, `lander`, or `ix` at all (enforced by `tests/no_send_capability.rs` reading this file), and its own `PaperExitStrategy` can only ever call `papertrade`'s in-memory simulated `buy`/`sell`, never a real swap."
+
+[dependencies]
+types = { path = "../types" }
+papertrade = { path = "../papertrade" }
+risk = { path = "../risk" }
+rpc = { path = "../rpc" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+solana-pubkey = "2"
+rusqlite = { version = "0.31", features = ["bundled"] }
+clap = { version = "4", features = ["derive", "env"] }
+
+[dev-dependencies]
+tempfile = "3"
+wiremock = "0.6"
+base64 = "0.22"
+
+[lib]
+name = "shadow"
+path = "src/lib.rs"
+
+[[bin]]
+name = "memetrader-shadow"
+path = "src/main.rs"

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  com.memetrader.shadow — runs crates/shadow's `memetrader-shadow`
+  binary continuously on this Mac. Paper-only: never signs, never
+  sends a real transaction (see crates/shadow/src/lib.rs's own doc
+  comment for the three-way proof). Low priority by design (Nice 10 +
+  ProcessType Background) so it never competes with the Mac's
+  foreground work or other local model jobs — see
+  feedback-one-local-model-job-mem-guard-2026-12-06 in auto-memory.
+
+  Install / start (this template has no machine-specific path baked
+  in — __REPO_ROOT__/__HOME__ are substituted at install time):
+    sed -e "s#__REPO_ROOT__#$(pwd)#g" -e "s#__HOME__#$HOME#g" \
+      ops/launchd/com.memetrader.shadow.plist > ~/Library/LaunchAgents/com.memetrader.shadow.plist
+    launchctl load ~/Library/LaunchAgents/com.memetrader.shadow.plist
+  Stop / uninstall:
+    launchctl unload ~/Library/LaunchAgents/com.memetrader.shadow.plist
+    rm ~/Library/LaunchAgents/com.memetrader.shadow.plist
+  Status / proof:
+    launchctl list | grep com.memetrader.shadow
+    tail -f ~/Library/Logs/memetrader-shadow.out.log
+    sqlite3 ~/products/big-projects/memetrader/data/shadow/shadow.sqlite3 \
+      'select kind, count(*) from decisions group by kind;'
+    ps -o rss,comm -p "$(launchctl list | awk '/com.memetrader.shadow/{print $1}')"
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.memetrader.shadow</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REPO_ROOT__/target/release/memetrader-shadow</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__REPO_ROOT__</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>RUST_LOG</key>
+    <string>info</string>
+  </dict>
+
+  <!-- Low priority: never contends with foreground work or other
+       local model jobs on this Mac (one-local-model-job-at-a-time
+       rule is a separate concern — mem-guard watches Python; this
+       flags the process itself as background/nice to the scheduler
+       and I/O subsystem regardless). -->
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>LowPriorityIO</key>
+  <true/>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/memetrader-shadow.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/memetrader-shadow.err.log</string>
+</dict>
+</plist>

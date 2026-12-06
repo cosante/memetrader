@@ -1,0 +1,4 @@
+id,at,symbol,mint,gate,decided_action,buy_sol,liq_usd,mcap,top10_pct,holder_growth_pct,pool_age_h,buys_1h,sells_1h,pace_5m_vs_1h,runner_1h_pct,ath_pct,rug_score,lp_locked_pct,dev_pct,insider_pct,insider_nets,has_x_handle,serial_launches_24h,serial_launches_total,migrated_ratio,source,outcome_has_pairs,outcome_liq_usd_now,outcome_price_change_h1,outcome_price_change_h6,outcome_price_change_h24,outcome_multiple,label
+buy-mihao-1,2026-11-11T22:58:53.830Z,mihao,4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump,propose_manual_buy,bought,0.05,1665653,18374868,,,,,,,,,,,,,,true,,,,,true,96000,-7.8,-1.75,4.44,0.0576,died
+skip-pipi-1,2026-11-19T13:26:26.960Z,PIPI,,gate_rug,rejected,,,,,,,,,,,,,,,,2,,0,,,,,,,,,,unknown
+propose-sicla-1,2026-12-01T21:16:32.663Z,SICLA,9FCtZNTw99wDGQ7yMqyL3nMW53c15c8xAxfphnAEpump,propose_auto_buy,bought,0.05,101000,,0.9,-0.2,18,8839,7466,0.21,44,70,1,100,0,0,0,true,0,0,0,runner,true,210000,12.0,30.0,50.0,2.08,pumped

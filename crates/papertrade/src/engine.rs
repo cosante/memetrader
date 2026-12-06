@@ -59,6 +59,15 @@ impl<S: Strategy> PaperEngine<S> {
         &self.account
     }
 
+    /// Read-only access to the strategy this engine was built with —
+    /// added for callers (e.g. `shadow`'s `ShadowEngine`) whose
+    /// `Strategy` implementation carries its own extra state (why it
+    /// last exited, not just the fill history `account()` already
+    /// exposes) that this engine itself has no reason to know about.
+    pub fn strategy(&self) -> &S {
+        &self.strategy
+    }
+
     pub fn strategy_name(&self) -> &str {
         self.strategy.name()
     }

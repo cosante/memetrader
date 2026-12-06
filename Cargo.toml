@@ -44,6 +44,8 @@ members = [
     "crates/api",
     "crates/notify",
     "crates/gecko_analytics",
+    "crates/signal_score",
+    "crates/shadow",
     "apps/dashboard",
 ]
 
