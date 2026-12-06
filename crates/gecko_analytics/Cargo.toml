@@ -1,0 +1,29 @@
+[package]
+name = "gecko_analytics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Standalone long-tail market analytics on live CoinGecko Onchain DEX data for Solana pools — Superteam Earn x CoinGecko Long Tail hackathon, Analytics track. Read-only: no wallet, no signer, no trading."
+
+[dependencies]
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+comrak = "0.29"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lib]
+name = "gecko_analytics"
+path = "src/lib.rs"
+
+[[bin]]
+name = "longtail_analytics"
+path = "src/bin/longtail_analytics.rs"

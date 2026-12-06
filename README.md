@@ -62,3 +62,12 @@ an agent. Full plan and policy decisions:
 `~/products/plans/ss-2026-11-15/memetrader-full-product-plan.md`. Canonical
 task list: `~/products/plans/ss-2026-11-15/claude-tasks/fp-*.md` (FP-01
 through FP-46).
+
+## Second Long Tail entry: `crates/gecko_analytics` (Analytics track)
+
+A separate, read-only crate — no wallet, no signer, no trade path — that
+calls live CoinGecko market data and scores it for long-tail risk with a
+deterministic, documented formula. Submitted as a second, distinct entry
+into this same hackathon's **Analytics, Data & Media track** (the rules
+allow entering several tracks with a different project in each). See
+`crates/gecko_analytics/README.md` and `SUBMISSION-DRAFT-ANALYTICS.md`.

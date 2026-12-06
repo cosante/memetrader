@@ -43,6 +43,7 @@ members = [
     "crates/cli",
     "crates/api",
     "crates/notify",
+    "crates/gecko_analytics",
     "apps/dashboard",
 ]
 
@@ -64,6 +65,14 @@ members = [
 # --workspace` — it is listed here as `apps/dashboard` so it actually
 # builds/lints/tests as part of this workspace, the last of FP-40's own
 # "exact files to create" tree now complete.)
+#
+# `crates/gecko_analytics` (added 2026-12-06) is NOT an FP task — it is
+# the hackathon's second, deliberately separate entry for the Long
+# Tail hackathon's Analytics track (card HACK-8), alongside this
+# repo's existing Trading-track submission. Read-only market
+# analytics on live CoinGecko Onchain DEX data; no wallet, no signer,
+# no trade path (see its own Cargo.toml and `tests/no_wallet_deps.rs`).
+# See `SUBMISSION-DRAFT-ANALYTICS.md` at the repo root.
 
 [workspace.package]
 version = "0.1.0"
