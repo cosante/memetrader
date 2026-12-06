@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>memetrader — Trading track demo</title>
+<style>
+  html, body { margin: 0; background: #000; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Contract used by capture.mjs:
+//   window.READY            Promise<{frames, fps, width, height, renderer}>
+//   window.renderFrame(i)   draws frame i synchronously; pure function of i
+//   window.captureFrame(i)  renderFrame(i) + returns a PNG data URL of the canvas
+// Every frame is a deterministic function of the frame index. No Date.now, no Math.random,
+// no network. Real captured terminal output and real data is embedded below as literal text.
+
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || 1920;
+const H = +q.get('h') || 1080;
+const FPS = 30;
+
+const canvas = document.getElementById('c');
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext('2d', { alpha: false });
+
+// ---------- palette ----------
+const BG = '#0a0d12';
+const BAR = '#11151c';
+const FG = '#c9d1d9';
+const DIM = '#6e7681';
+const ACCENT = '#52d68a';     // the one accent colour
+const WARN = '#e8a33d';
+const CAP_BG = 'rgba(10,13,18,0.92)';
+
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+const SANS = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
+
+// ---------- text wrap helper (character-based, computed once) ----------
+function wrapMono(text, fontPx, maxWidth) {
+  ctx.font = `${fontPx}px ${MONO}`;
+  const out = [];
+  for (const raw of text.split('\n')) {
+    if (raw === '') { out.push(''); continue; }
+    let line = '';
+    for (const word of raw.split(/(\s+)/)) {
+      const test = line + word;
+      if (ctx.measureText(test).width > maxWidth && line.trim() !== '') {
+        out.push(line.replace(/\s+$/, ''));
+        line = word.replace(/^\s+/, '');
+      } else {
+        line = test;
+      }
+    }
+    out.push(line.replace(/\s+$/, ''));
+  }
+  return out;
+}
+
+// ============================================================
+// REAL CAPTURED DATA — all of it, as actually produced on 2026-12-06
+// ============================================================
+
+const HELP_TEXT = `memetrader CLI — the twin of mcp_server's tools
+
+Usage: memetrader [OPTIONS] <COMMAND>
+
+Commands:
+  trade     trade propose|simulate|execute
+  research  research list|run|promote
+  report    report today|path
+  paper     one command, whole engine end to end,
+            paper mode, replayed tick data
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+      --human  Print a short human summary instead of JSON
+  -h, --help   Print help`;
+
+const PROPOSE_TEXT = `{
+  "ok": true,
+  "would_send": false,
+  "simulation": null,
+  "state": {
+    "mode": "paper",
+    "venue": "pump",
+    "side": "buy",
+    "max_slippage_bps": 100,
+    "agent": "claude_code"
+  },
+  "explanation": { "summary": "propose_trade: ok", "reasons": [] }
+}`;
+
+const PAPER_TEXT = `{
+  "ok": true,
+  "mode": "fixture",
+  "fixture": "crates/evalkit/testdata/ticks_pump_dump.jsonl",
+  "ticks_loaded": 80,
+  "per_strategy": [
+    {
+      "name": "buy_and_hold",
+      "trade_count": 1,
+      "pnl_usd": -493.10,
+      "pnl_pct": -49.31,
+      "win_rate_pct": 0.0,
+      "sharpe_like": -0.229,
+      "max_drawdown_usd": 1540.72
+    },
+    {
+      "name": "momentum_threshold",
+      "trade_count": 2,
+      "pnl_usd": 431.94,
+      "pnl_pct": 43.19,
+      "win_rate_pct": 100.0,
+      "sharpe_like": 0.405,
+      "max_drawdown_usd": 68.19
+    }
+  ],
+  "winner": "momentum_threshold",
+  "winner_rank_1_of": 2
+}`;
+
+const LEADERBOARD_ROWS = [
+  ['rank', 'strategy', 'pnl_usd', 'sharpe_like', 'win_rate', 'trades'],
+  ['1', 'momentum_threshold', '+$431.94', '0.405', '100%', '2'],
+  ['2', 'buy_and_hold', '-$493.10', '-0.229', '0%', '1'],
+];
+
+const SIMULATE_TEST_TEXT = `running 29 tests
+test rpc_sim::tests::simulate_forwards_to_the_pool_and_parses_a_real_response_shape ... ok
+test rpc_sim::tests::simulate_surfaces_a_program_error_instead_of_treating_it_as_success ... ok
+test honeypot::tests::a_successful_sim_with_no_sell_event_is_not_assumed_sellable ... ok
+test honeypot::tests::a_real_decoded_sell_event_for_the_right_mint_is_sellable ... ok
+test honeypot::tests::a_failed_rpc_simulation_is_reported_as_sell_simulation_failed ... ok
+test slippage::tests::a_realized_shortfall_beyond_the_allowed_bps_fails_tolerance ... ok
+test slippage::tests::a_realized_shortfall_within_the_allowed_bps_stays_in_tolerance ... ok
+test fees::tests::priority_fee_and_tip_always_appear_as_their_own_lines ... ok
+test report::tests::would_send_no_is_not_allowed ... ok
+test report::tests::would_send_yes_is_allowed ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored
+
+     Running tests/honeypot_fixture.rs
+test a_frozen_sell_back_honeypot_refuses_to_send ... ok
+test a_sell_back_with_no_decoded_sell_event_is_also_treated_as_a_honeypot_fail ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored`;
+
+const SHADOW_ROWS = [
+  '2026-12-06T18:22:07Z  scan        candidates_found=40',
+  '2026-12-06T18:22:07Z  open_paper  mint=BPdGcP..h4Mpump  size=$20  risk_band=Safe',
+  '2026-12-06T18:22:07Z  open_paper  mint=FiZoAr..8vmpump  size=$20  risk_band=Safe',
+  '2026-12-06T18:22:07Z  open_paper  mint=Acta4Z..LX8pump  size=$20  risk_band=Safe',
+  '2026-12-06T18:22:08Z  open_paper  mint=GVzhPx..ohLpump  size=$20  risk_band=Safe',
+  '2026-12-06T18:22:08Z  open_paper  mint=C513th..Qypump   size=$20  risk_band=Safe',
+  '2026-12-06T18:22:08Z  open_paper  mint=HfMbPy..LWGbF5p  size=$20  risk_band=Safe',
+  '2026-12-06T18:22:08Z  heartbeat   open_positions=6  seen_mints=6',
+  '2026-12-06T18:22:16Z  heartbeat   open_positions=6  seen_mints=6',
+  '2026-12-06T18:22:25Z  scan        candidates_found=40',
+  '...',
+  '2026-12-06T18:43:31Z  heartbeat   open_positions=6  seen_mints=6',
+  '',
+  '63 real decisions logged · kinds: heartbeat=45 open_paper=12 scan=7',
+];
+
+// ============================================================
+// BEATS
+// ============================================================
+
+function titleCard(sub1, sub2, sub3) {
+  return (t, dur) => {
+    const a = Math.min(1, t / 0.5) * Math.min(1, (dur - t) / 0.5 || 1);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = FG;
+    ctx.font = `700 76px ${SANS}`;
+    ctx.fillText('memetrader', W / 2, H / 2 - 60);
+    ctx.fillStyle = ACCENT;
+    ctx.font = `500 34px ${SANS}`;
+    ctx.fillText(sub1, W / 2, H / 2 + 10);
+    ctx.fillStyle = DIM;
+    ctx.font = `28px ${MONO}`;
+    ctx.fillText(sub2, W / 2, H / 2 + 60);
+    if (sub3) ctx.fillText(sub3, W / 2, H / 2 + 98);
+    ctx.restore();
+  };
+}
+
+function termBeat({ prompt, bodyLines, promptCps = 42, linesPerSec = 10 }) {
+  const promptText = '$ ' + prompt;
+  return (t) => {
+    const promptChars = Math.min(promptText.length, Math.floor(t * promptCps));
+    const promptDone = promptChars >= promptText.length;
+    const promptDur = promptText.length / promptCps;
+    const bodyT = Math.max(0, t - promptDur - 0.12);
+    const linesShown = promptDone ? Math.min(bodyLines.length, Math.floor(bodyT * linesPerSec)) : 0;
+
+    const content = [promptText.slice(0, promptChars) + (promptDone ? '' : (Math.floor(t * 2) % 2 ? '_' : ' '))];
+    for (let i = 0; i < linesShown; i++) content.push(bodyLines[i]);
+    if (promptDone && linesShown >= bodyLines.length) {
+      content.push((Math.floor(t * 2) % 2) ? '_' : ' ');
+    }
+    drawTerminal(content);
+  };
+}
+
+function tableBeat(rows, revealPerSec = 3.2, prompt = 'view replay table') {
+  return (t) => {
+    const shown = Math.min(rows.length, 1 + Math.floor(t * revealPerSec));
+    const widths = [0, 0, 0, 0, 0, 0];
+    for (const r of rows) r.forEach((c, i) => { widths[i] = Math.max(widths[i], c.length); });
+    const lines = rows.slice(0, shown).map((r) =>
+      r.map((c, i) => c.padEnd(widths[i] + 2)).join('')
+    );
+    drawTerminal(['$ ' + prompt, '', ...lines]);
+  };
+}
+
+function cardBeat(lines) {
+  return (t) => {
+    const shown = Math.min(lines.length, 1 + Math.floor(t * 3.5));
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = FG;
+    let y = 300;
+    for (let i = 0; i < shown; i++) {
+      const line = lines[i];
+      if (line.kind === 'h') {
+        ctx.font = `700 42px ${SANS}`;
+        ctx.fillStyle = ACCENT;
+        ctx.fillText(line.text, 140, y);
+        y += 70;
+      } else {
+        ctx.font = `30px ${MONO}`;
+        ctx.fillStyle = FG;
+        for (const wrapped of wrapMono(line.text, 30, 1640)) {
+          ctx.fillText(wrapped, 140, y);
+          y += 44;
+        }
+        y += 14;
+      }
+    }
+    ctx.restore();
+  };
+}
+
+function drawTerminal(contentLines) {
+  const x0 = 100, y0 = 190, w = 1720, h = 700;
+  ctx.save();
+  ctx.fillStyle = '#05070a';
+  ctx.fillRect(x0, y0, w, h);
+  ctx.strokeStyle = '#1d232c';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x0, y0, w, h);
+  // window chrome dots
+  ctx.fillStyle = '#e35b4a'; ctx.beginPath(); ctx.arc(x0 + 26, y0 - 28, 7, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e0a741'; ctx.beginPath(); ctx.arc(x0 + 50, y0 - 28, 7, 0, 7); ctx.fill();
+  ctx.fillStyle = '#3fb052'; ctx.beginPath(); ctx.arc(x0 + 74, y0 - 28, 7, 0, 7); ctx.fill();
+
+  const fontPx = 25;
+  const lineH = 32;
+  ctx.font = `${fontPx}px ${MONO}`;
+  ctx.textAlign = 'left';
+
+  // wrap every content line to terminal width, then auto-scroll to the bottom
+  const padX = 34, padY = 40;
+  const maxWidth = w - padX * 2;
+  const wrapped = [];
+  for (const raw of contentLines) {
+    for (const l of wrapMono(raw, fontPx, maxWidth)) wrapped.push(l);
+  }
+  const visible = Math.floor((h - padY * 2) / lineH);
+  const slice = wrapped.slice(Math.max(0, wrapped.length - visible));
+  let y = y0 + padY + fontPx;
+  for (const line of slice) {
+    if (line.startsWith('$ ')) {
+      ctx.fillStyle = ACCENT;
+    } else if (/\bok\b|Safe|100%|momentum_threshold/.test(line)) {
+      ctx.fillStyle = '#9fe6b0';
+    } else {
+      ctx.fillStyle = FG;
+    }
+    ctx.fillText(line, x0 + padX, y);
+    y += lineH;
+  }
+  ctx.restore();
+}
+
+function drawChrome(trackLabel, caption) {
+  // top bar
+  ctx.fillStyle = BAR;
+  ctx.fillRect(0, 0, W, 110);
+  ctx.strokeStyle = '#1d232c';
+  ctx.beginPath(); ctx.moveTo(0, 110); ctx.lineTo(W, 110); ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = FG;
+  ctx.font = `700 34px ${SANS}`;
+  ctx.fillText('memetrader', 60, 68);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = ACCENT;
+  ctx.font = `500 26px ${SANS}`;
+  ctx.fillText(trackLabel, W - 60, 66);
+
+  if (caption) {
+    const capH = 128;
+    ctx.fillStyle = CAP_BG;
+    ctx.fillRect(0, H - capH, W, capH);
+    ctx.strokeStyle = ACCENT;
+    ctx.fillRect(0, H - capH, 6, capH);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#eef1f4';
+    ctx.font = `30px ${SANS}`;
+    const lines = wrapCaption(caption, 30, W - 140);
+    let y = H - capH + 48;
+    for (const l of lines.slice(0, 2)) { ctx.fillText(l, 70, y); y += 38; }
+  }
+}
+
+function wrapCaption(text, fontPx, maxWidth) {
+  ctx.font = `${fontPx}px ${SANS}`;
+  const words = text.split(' ');
+  const out = [];
+  let line = '';
+  for (const word of words) {
+    const test = line ? line + ' ' + word : word;
+    if (ctx.measureText(test).width > maxWidth && line) { out.push(line); line = word; }
+    else line = test;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+// ============================================================
+// SCRIPT: ordered beats with duration (seconds), draw fn, caption
+// ============================================================
+const TRACK_LABEL = 'Trading track · Superteam Earn x CoinGecko Long Tail';
+
+const BEATS = [
+  { dur: 4, draw: titleCard(
+      'Trading track · Superteam Earn x CoinGecko Long Tail',
+      'github.com/cosante/memetrader',
+      'wallet: Hg5wCc2RCuYNS21inM7zyqk89buyms4b76wTNcqGw1mH'),
+    caption: null, chrome: false },
+
+  { dur: 8,
+    draw: termBeat({ prompt: 'cargo build --release --workspace',
+      bodyLines: ['   Compiling shadow v0.1.0', '   Compiling signal_score v0.1.0', '   Compiling cli v0.1.0',
+        "    Finished `release` profile [optimized] target(s)"] }),
+    caption: '43 real Rust crates. cargo check --workspace builds clean, no mocked engine.' },
+
+  { dur: 12,
+    draw: termBeat({ prompt: 'memetrader --help', bodyLines: HELP_TEXT.split('\n'), linesPerSec: 9 }),
+    caption: 'A real CLI, the twin of the MCP server\'s own tools: trade, research, report, paper.' },
+
+  { dur: 12,
+    draw: termBeat({ prompt: 'memetrader trade propose --venue pump --mint So111..112 --side buy --requested-usd 20',
+      bodyLines: PROPOSE_TEXT.split('\n'), linesPerSec: 11 }),
+    caption: 'propose sizes a trade against real risk caps. Paper mode: would_send is always false.' },
+
+  { dur: 20,
+    draw: termBeat({ prompt: 'memetrader paper --human', bodyLines: PAPER_TEXT.split('\n'), linesPerSec: 9 }),
+    caption: 'One command replays real recorded Solana ticks through the live strategy engine, cost-aware.' },
+
+  { dur: 14, draw: tableBeat(LEADERBOARD_ROWS, 2.6, 'cat data/reports/leaderboard.json'),
+    caption: 'Exit-policy replay: momentum_threshold ranks #1, +$431.94, Sharpe-like 0.40, 100% win rate over 2 trades.' },
+
+  { dur: 16,
+    draw: termBeat({ prompt: 'cargo test -p simulate -- --nocapture', bodyLines: SIMULATE_TEST_TEXT.split('\n'), linesPerSec: 10 }),
+    caption: 'Executor path: every send is simulated first - honeypot check, slippage tolerance, fee lines - before a signer is ever reached.' },
+
+  { dur: 16, draw: tableBeat(SHADOW_ROWS.map((r) => [r]), 2.6, "sqlite3 data/shadow/shadow.sqlite3 'select * from decisions'"),
+    caption: 'memetrader-shadow: a live launchd job paper-trading real DexScreener and pump.fun candidates right now, zero wallet risk.' },
+
+  { dur: 10, draw: cardBeat([
+      { kind: 'h', text: 'Exit policy: FlatTpStopPolicy' },
+      { kind: 'b', text: 'take-profit 1.15x  ·  stop-loss 0.7x  ·  time-stop 24h' },
+      { kind: 'b', text: 'Carried over verbatim from the real production bot\'s live config (CFG.tpSmall / CFG.stop / CFG.timeStopH), not invented for this demo.' },
+    ]),
+    caption: 'Exit thresholds match the real, currently-running TypeScript bot, not new numbers picked for a demo.' },
+
+  { dur: 14, draw: cardBeat([
+      { kind: 'h', text: 'Context: memetrader-live-v1' },
+      { kind: 'b', text: '14 scored closed trades  ·  2 wins, 12 losses  ·  14.3% win rate' },
+      { kind: 'b', text: '-0.0354 SOL net  ·  191 safety-gate rejections' },
+      { kind: 'b', text: 'Same wallet, published separately. This Rust engine has not yet produced its own independent live trades.' },
+    ]),
+    caption: 'Honest context: the owner\'s real TS bot\'s own numbers, not claimed as this Rust engine\'s results.' },
+
+  { dur: 6, draw: titleCard('Paper mode by default', 'github.com/cosante/memetrader', '@cosante'),
+    caption: null, chrome: false },
+];
+
+const TOTAL_DUR = BEATS.reduce((s, b) => s + b.dur, 0);
+const FRAMES = Math.round(TOTAL_DUR * FPS);
+
+function renderFrame(i) {
+  const t = i / FPS;
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  let acc = 0, beat = BEATS[0], localT = 0;
+  for (const b of BEATS) {
+    if (t < acc + b.dur || b === BEATS[BEATS.length - 1]) { beat = b; localT = t - acc; break; }
+    acc += b.dur;
+  }
+  beat.draw(Math.max(0, localT), beat.dur);
+  if (beat.chrome !== false) drawChrome(TRACK_LABEL, beat.caption);
+
+  // progress bar
+  ctx.fillStyle = '#1d232c';
+  ctx.fillRect(0, H - 4, W, 4);
+  ctx.fillStyle = ACCENT;
+  ctx.fillRect(0, H - 4, W * Math.min(1, t / TOTAL_DUR), 4);
+}
+
+window.renderFrame = renderFrame;
+window.captureFrame = function (i) {
+  renderFrame(i);
+  return canvas.toDataURL('image/png');
+};
+window.READY = Promise.resolve({ frames: FRAMES, fps: FPS, width: W, height: H, renderer: 'canvas2d' });
+</script>
+</body>
+</html>

@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>memetrader — Trading track demo</title>
+<style>
+  html, body { margin: 0; background: #000; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Contract used by capture.mjs:
+//   window.READY            Promise<{frames, fps, width, height, renderer}>
+//   window.renderFrame(i)   draws frame i synchronously; pure function of i
+//   window.captureFrame(i)  renderFrame(i) + returns a PNG data URL of the canvas
+// Every frame is a deterministic function of the frame index. No Date.now, no Math.random,
+// no network. Real captured terminal output and real data is embedded below as literal text.
+
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || 1920;
+const H = +q.get('h') || 1080;
+const FPS = 30;
+
+const canvas = document.getElementById('c');
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext('2d', { alpha: false });
+
+// ---------- palette ----------
+const BG = '#0a0d12';
+const BAR = '#11151c';
+const FG = '#c9d1d9';
+const DIM = '#6e7681';
+const ACCENT = '#52d68a';     // the one accent colour
+const WARN = '#e8a33d';
+const CAP_BG = 'rgba(10,13,18,0.92)';
+
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+const SANS = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
+
+// ---------- text wrap helper (character-based, computed once) ----------
+function wrapMono(text, fontPx, maxWidth) {
+  ctx.font = `${fontPx}px ${MONO}`;
+  const out = [];
+  for (const raw of text.split('\n')) {
+    if (raw === '') { out.push(''); continue; }
+    let line = '';
+    for (const word of raw.split(/(\s+)/)) {
+      const test = line + word;
+      if (ctx.measureText(test).width > maxWidth && line.trim() !== '') {
+        out.push(line.replace(/\s+$/, ''));
+        line = word.replace(/^\s+/, '');
+      } else {
+        line = test;
+      }
+    }
+    out.push(line.replace(/\s+$/, ''));
+  }
+  return out;
+}
+
+// ============================================================
+// REAL CAPTURED DATA — all of it, as actually produced on 2026-12-06
+// ============================================================
+
+const GECKO_RUN_TEXT = `no COINGECKO_API_KEY set - onchain trending-pools needs one (see README.md);
+using the keyless /coins/markets fallback directly
+fetching live CoinGecko /coins/markets (keyless):
+  category=solana-meme-coins order=market_cap_asc
+parsed 100 coins from the live response
+wrote data/gecko-analytics/solana-meme-coins-coins-markets.md
+wrote data/gecko-analytics/solana-meme-coins-coins-markets.json
+source: coins-markets. 100 coins scored,
+  top composite risk: 0.638 (titcoin)`;
+
+const COIN_ROWS = [
+  ['coin', 'composite', 'signals', 'day_range', 'ath_drawdown'],
+  ['titcoin', '0.638', '2/3', '0.278', '0.999'],
+  ['nubcat', '0.586', '2/3', '0.171', '1.000'],
+  ['Catcoin [OLD]', '0.562', '2/3', '0.125', '0.998'],
+  ['Bridged MAGA', '0.554', '2/3', '0.109', '0.999'],
+  ['Crodie', '0.548', '2/3', '0.096', '0.999'],
+  ['1MBABYDOGE', '0.535', '2/3', '0.104', '0.967'],
+  ['smol pepe [OLD]', '0.531', '2/3', '0.064', '0.999'],
+  ['Pepek Philippe', '0.389', '3/3', '0.160', '0.998'],
+  ['KITA', '0.371', '3/3', '0.116', '0.998'],
+  ['Baby Cali', '0.369', '3/3', '0.101', '1.000'],
+];
+
+// ============================================================
+// BEATS
+// ============================================================
+
+function titleCard(sub1, sub2, sub3) {
+  return (t, dur) => {
+    const a = Math.min(1, t / 0.5) * Math.min(1, (dur - t) / 0.5 || 1);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = FG;
+    ctx.font = `700 76px ${SANS}`;
+    ctx.fillText('memetrader', W / 2, H / 2 - 60);
+    ctx.fillStyle = ACCENT;
+    ctx.font = `500 34px ${SANS}`;
+    ctx.fillText(sub1, W / 2, H / 2 + 10);
+    ctx.fillStyle = DIM;
+    ctx.font = `28px ${MONO}`;
+    ctx.fillText(sub2, W / 2, H / 2 + 60);
+    if (sub3) ctx.fillText(sub3, W / 2, H / 2 + 98);
+    ctx.restore();
+  };
+}
+
+function termBeat({ prompt, bodyLines, promptCps = 42, linesPerSec = 10 }) {
+  const promptText = '$ ' + prompt;
+  return (t) => {
+    const promptChars = Math.min(promptText.length, Math.floor(t * promptCps));
+    const promptDone = promptChars >= promptText.length;
+    const promptDur = promptText.length / promptCps;
+    const bodyT = Math.max(0, t - promptDur - 0.12);
+    const linesShown = promptDone ? Math.min(bodyLines.length, Math.floor(bodyT * linesPerSec)) : 0;
+
+    const content = [promptText.slice(0, promptChars) + (promptDone ? '' : (Math.floor(t * 2) % 2 ? '_' : ' '))];
+    for (let i = 0; i < linesShown; i++) content.push(bodyLines[i]);
+    if (promptDone && linesShown >= bodyLines.length) {
+      content.push((Math.floor(t * 2) % 2) ? '_' : ' ');
+    }
+    drawTerminal(content);
+  };
+}
+
+function tableBeat(rows, revealPerSec = 3.2, prompt = 'view replay table') {
+  return (t) => {
+    const shown = Math.min(rows.length, 1 + Math.floor(t * revealPerSec));
+    const widths = [0, 0, 0, 0, 0, 0];
+    for (const r of rows) r.forEach((c, i) => { widths[i] = Math.max(widths[i], c.length); });
+    const lines = rows.slice(0, shown).map((r) =>
+      r.map((c, i) => c.padEnd(widths[i] + 2)).join('')
+    );
+    drawTerminal(['$ ' + prompt, '', ...lines]);
+  };
+}
+
+function cardBeat(lines) {
+  return (t) => {
+    const shown = Math.min(lines.length, 1 + Math.floor(t * 3.5));
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = FG;
+    let y = 300;
+    for (let i = 0; i < shown; i++) {
+      const line = lines[i];
+      if (line.kind === 'h') {
+        ctx.font = `700 42px ${SANS}`;
+        ctx.fillStyle = ACCENT;
+        ctx.fillText(line.text, 140, y);
+        y += 70;
+      } else {
+        ctx.font = `30px ${MONO}`;
+        ctx.fillStyle = FG;
+        for (const wrapped of wrapMono(line.text, 30, 1640)) {
+          ctx.fillText(wrapped, 140, y);
+          y += 44;
+        }
+        y += 14;
+      }
+    }
+    ctx.restore();
+  };
+}
+
+function drawTerminal(contentLines) {
+  const x0 = 100, y0 = 190, w = 1720, h = 700;
+  ctx.save();
+  ctx.fillStyle = '#05070a';
+  ctx.fillRect(x0, y0, w, h);
+  ctx.strokeStyle = '#1d232c';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x0, y0, w, h);
+  // window chrome dots
+  ctx.fillStyle = '#e35b4a'; ctx.beginPath(); ctx.arc(x0 + 26, y0 - 28, 7, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e0a741'; ctx.beginPath(); ctx.arc(x0 + 50, y0 - 28, 7, 0, 7); ctx.fill();
+  ctx.fillStyle = '#3fb052'; ctx.beginPath(); ctx.arc(x0 + 74, y0 - 28, 7, 0, 7); ctx.fill();
+
+  const fontPx = 25;
+  const lineH = 32;
+  ctx.font = `${fontPx}px ${MONO}`;
+  ctx.textAlign = 'left';
+
+  // wrap every content line to terminal width, then auto-scroll to the bottom
+  const padX = 34, padY = 40;
+  const maxWidth = w - padX * 2;
+  const wrapped = [];
+  for (const raw of contentLines) {
+    for (const l of wrapMono(raw, fontPx, maxWidth)) wrapped.push(l);
+  }
+  const visible = Math.floor((h - padY * 2) / lineH);
+  const slice = wrapped.slice(Math.max(0, wrapped.length - visible));
+  let y = y0 + padY + fontPx;
+  for (const line of slice) {
+    if (line.startsWith('$ ')) {
+      ctx.fillStyle = ACCENT;
+    } else if (/\bok\b|Safe|100%|momentum_threshold/.test(line)) {
+      ctx.fillStyle = '#9fe6b0';
+    } else {
+      ctx.fillStyle = FG;
+    }
+    ctx.fillText(line, x0 + padX, y);
+    y += lineH;
+  }
+  ctx.restore();
+}
+
+function drawChrome(trackLabel, caption) {
+  // top bar
+  ctx.fillStyle = BAR;
+  ctx.fillRect(0, 0, W, 110);
+  ctx.strokeStyle = '#1d232c';
+  ctx.beginPath(); ctx.moveTo(0, 110); ctx.lineTo(W, 110); ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = FG;
+  ctx.font = `700 34px ${SANS}`;
+  ctx.fillText('memetrader', 60, 68);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = ACCENT;
+  ctx.font = `500 26px ${SANS}`;
+  ctx.fillText(trackLabel, W - 60, 66);
+
+  if (caption) {
+    const capH = 128;
+    ctx.fillStyle = CAP_BG;
+    ctx.fillRect(0, H - capH, W, capH);
+    ctx.strokeStyle = ACCENT;
+    ctx.fillRect(0, H - capH, 6, capH);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#eef1f4';
+    ctx.font = `30px ${SANS}`;
+    const lines = wrapCaption(caption, 30, W - 140);
+    let y = H - capH + 48;
+    for (const l of lines.slice(0, 2)) { ctx.fillText(l, 70, y); y += 38; }
+  }
+}
+
+function wrapCaption(text, fontPx, maxWidth) {
+  ctx.font = `${fontPx}px ${SANS}`;
+  const words = text.split(' ');
+  const out = [];
+  let line = '';
+  for (const word of words) {
+    const test = line ? line + ' ' + word : word;
+    if (ctx.measureText(test).width > maxWidth && line) { out.push(line); line = word; }
+    else line = test;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+// ============================================================
+// SCRIPT: ordered beats with duration (seconds), draw fn, caption
+// ============================================================
+const TRACK_LABEL = 'Analytics, Data & Media track · Superteam Earn x CoinGecko Long Tail';
+
+const BEATS = [
+  { dur: 4, draw: titleCard(
+      'Analytics, Data & Media track · CoinGecko Long Tail',
+      'crates/gecko_analytics  ·  github.com/cosante/memetrader',
+      null),
+    caption: null, chrome: false },
+
+  { dur: 8, draw: cardBeat([
+      { kind: 'h', text: 'A standalone, read-only crate' },
+      { kind: 'b', text: 'No wallet, no signer, no trade path - enforced by crates/gecko_analytics/tests/no_wallet_deps.rs, which reads the crate\'s own Cargo.toml, not a comment.' },
+    ]),
+    caption: 'A second, distinct Long Tail entry: zero dependency on the Trading track\'s wallet or execution path.' },
+
+  { dur: 16,
+    draw: termBeat({ prompt: 'cargo run -p gecko_analytics --bin longtail_analytics',
+      bodyLines: GECKO_RUN_TEXT.split('\n'), linesPerSec: 7 }),
+    caption: 'Live run, right now: no COINGECKO_API_KEY set, so it calls the genuinely keyless /coins/markets endpoint directly.' },
+
+  { dur: 20, draw: tableBeat(COIN_ROWS, 2.2, "cat data/gecko-analytics/solana-meme-coins-coins-markets.md"),
+    caption: '100 real Solana meme coins scored live, ordered by market cap ascending - the real long tail.' },
+
+  { dur: 12, draw: cardBeat([
+      { kind: 'h', text: 'The formula' },
+      { kind: 'b', text: 'Composite risk = mean of up to three signals - 24h turnover, 24h day range, drawdown from all-time high - each in [0.0, 1.0], higher = riskier / thinner.' },
+      { kind: 'b', text: 'Deterministic. No LLM anywhere in this crate.' },
+    ]),
+    caption: 'Every number comes straight from the live CoinGecko response - nothing invented, nothing backtested.' },
+
+  { dur: 12, draw: cardBeat([
+      { kind: 'h', text: 'A real finding for other builders' },
+      { kind: 'b', text: 'CoinGecko\'s own "Keyless Public API" docs list 20 onchain DEX endpoints as not requiring sign-up.' },
+      { kind: 'b', text: 'Live-tested 2026-12-06: every onchain call 401s without a key. /coins/markets is the one that is genuinely keyless.' },
+    ]),
+    caption: 'Filed back to CoinGecko in this entry\'s own submission feedback field.' },
+
+  { dur: 8, draw: titleCard('gecko_analytics', 'crates/gecko_analytics  ·  github.com/cosante/memetrader', '@cosante'),
+    caption: null, chrome: false },
+];
+
+const TOTAL_DUR = BEATS.reduce((s, b) => s + b.dur, 0);
+const FRAMES = Math.round(TOTAL_DUR * FPS);
+
+function renderFrame(i) {
+  const t = i / FPS;
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  let acc = 0, beat = BEATS[0], localT = 0;
+  for (const b of BEATS) {
+    if (t < acc + b.dur || b === BEATS[BEATS.length - 1]) { beat = b; localT = t - acc; break; }
+    acc += b.dur;
+  }
+  beat.draw(Math.max(0, localT), beat.dur);
+  if (beat.chrome !== false) drawChrome(TRACK_LABEL, beat.caption);
+
+  // progress bar
+  ctx.fillStyle = '#1d232c';
+  ctx.fillRect(0, H - 4, W, 4);
+  ctx.fillStyle = ACCENT;
+  ctx.fillRect(0, H - 4, W * Math.min(1, t / TOTAL_DUR), 4);
+}
+
+window.renderFrame = renderFrame;
+window.captureFrame = function (i) {
+  renderFrame(i);
+  return canvas.toDataURL('image/png');
+};
+window.READY = Promise.resolve({ frames: FRAMES, fps: FPS, width: W, height: H, renderer: 'canvas2d' });
+</script>
+</body>
+</html>
