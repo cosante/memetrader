@@ -7,7 +7,9 @@
 //! against `https://api.jup.ag/price/v3` — free, no signup, no paid
 //! endpoint) -> risk gate (`risk::DefaultRiskChecker`, a real read-only
 //! on-chain mint-authority check over a free public Solana RPC
-//! endpoint — see `risk_gate` below) -> strategy
+//! endpoint, plus the live CoinGecko price-vs-ATH gate
+//! (`risk::ath_gate`, Long Tail hackathon Trading-track feature,
+//! 2026-12-09) — see `risk_gate` below) -> strategy
 //! (`papertrade::SimpleLiveMomentum`, shared with `papertrade`'s own
 //! `live_smoke` example, only run when the risk gate does not block)
 //! -> paper fills (`papertrade::PaperEngine`, the same
@@ -56,7 +58,9 @@ fn public_rpc_pool() -> Pool {
 /// and runs `DefaultRiskChecker::check` with every optional input left
 /// empty (no pool account, no known holder accounts, no honeypot
 /// probe) — so this only ever reports the on-chain mint/freeze
-/// authority flags `check_mint_authorities` can answer, never a guess
+/// authority flags `check_mint_authorities` can answer, plus the live
+/// CoinGecko price-vs-ATH flag `risk::ath_gate` can answer (now always
+/// on here, via `with_gecko_ath_gate_from_env`) — never a guess
 /// standing in for the inputs this CLI run does not have. Advisory by
 /// construction (same as the crate's own doc comment): this function
 /// decides whether *this one paper run* trades, it does not touch any
@@ -70,7 +74,13 @@ fn parse_mint(mint_str: &str) -> Result<Mint, String> {
 async fn risk_gate(mint_str: &str) -> Result<(Mint, RiskReport), String> {
     let mint = parse_mint(mint_str)?;
     let pool = public_rpc_pool();
-    let checker = DefaultRiskChecker::new();
+    // Long Tail hackathon Trading-track feature (2026-12-09): the live
+    // CoinGecko price-vs-ATH gate (`risk::ath_gate`) is on for this real
+    // paper-trading path, alongside the on-chain mint/freeze-authority
+    // checks above — this is the one place in this workspace CoinGecko
+    // data is now actually core to a strategy's own risk gate, not just
+    // described in README prose.
+    let checker = DefaultRiskChecker::new().with_gecko_ath_gate_from_env();
     let report = checker
         .check(&pool, &pool, &RiskCheckInput::new(mint))
         .await

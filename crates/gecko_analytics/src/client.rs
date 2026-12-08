@@ -21,6 +21,7 @@
 //! (not `x-cg-pro-api-key`, which is for the paid Pro plan on a
 //! different base URL).
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{GeckoError, GeckoResult};
@@ -90,6 +91,32 @@ impl GeckoClient {
         self.get_json(&endpoint, &url).await
     }
 
+    /// `GET /coins/{platform}/contract/{contract_address}` — real,
+    /// live, genuinely keyless CoinGecko lookup of a coin by its
+    /// on-chain contract/mint address rather than by CoinGecko's own
+    /// human-chosen coin id (which a caller holding only a Solana mint
+    /// address never has). `platform` is CoinGecko's own asset-platform
+    /// id, e.g. `"solana"`. Returns the coin's live USD price plotted
+    /// against its own all-time-high USD price — the "price vs ATH"
+    /// read this method exists for; see
+    /// `risk::ath_gate` (the `risk` crate, this workspace's live
+    /// trading-decision path) for the one real caller that turns this
+    /// into a gate a strategy can act on.
+    pub async fn contract_price_vs_ath(
+        &self,
+        platform: &str,
+        contract_address: &str,
+    ) -> GeckoResult<ContractPriceVsAth> {
+        let endpoint = format!("coins/{platform}/contract/{contract_address}");
+        let url = format!(
+            "{BASE_URL}/coins/{platform}/contract/{contract_address}\
+             ?localization=false&tickers=false&market_data=true\
+             &community_data=false&developer_data=false"
+        );
+        let body = self.get_json(&endpoint, &url).await?;
+        ContractPriceVsAth::from_json(&endpoint, &body)
+    }
+
     async fn get_json(&self, endpoint: &str, url: &str) -> GeckoResult<Value> {
         let mut request = self.http.get(url);
         if let Some(key) = &self.api_key {
@@ -123,5 +150,94 @@ impl GeckoClient {
 impl Default for GeckoClient {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// One coin's live USD price plotted against its own all-time-high USD
+/// price, looked up by on-chain contract/mint address via
+/// [`GeckoClient::contract_price_vs_ath`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ContractPriceVsAth {
+    pub current_price_usd: f64,
+    pub ath_usd: f64,
+    /// `current_price_usd / ath_usd * 100`, clamped to `0.0..=100.0`.
+    /// Computed from the two raw USD figures rather than trusting
+    /// CoinGecko's own `ath_change_percentage` field, which is signed
+    /// (negative = down from ATH) and reads confusingly for this
+    /// gate's purpose — this field is always a plain "how close to the
+    /// all-time high is the live price, as a percentage" number.
+    pub pct_of_ath: f64,
+}
+
+impl ContractPriceVsAth {
+    fn from_json(endpoint: &str, body: &Value) -> GeckoResult<Self> {
+        let current_price_usd = body
+            .pointer("/market_data/current_price/usd")
+            .and_then(Value::as_f64)
+            .ok_or_else(|| GeckoError::MissingField {
+                endpoint: endpoint.to_string(),
+                field: "market_data.current_price.usd".to_string(),
+            })?;
+        let ath_usd = body
+            .pointer("/market_data/ath/usd")
+            .and_then(Value::as_f64)
+            .ok_or_else(|| GeckoError::MissingField {
+                endpoint: endpoint.to_string(),
+                field: "market_data.ath.usd".to_string(),
+            })?;
+        let pct_of_ath = if ath_usd > 0.0 {
+            (current_price_usd / ath_usd * 100.0).clamp(0.0, 100.0)
+        } else {
+            // An ATH of exactly zero is not a real price history —
+            // never divide by it, and never report a false 0%/100%.
+            return Err(GeckoError::MissingField {
+                endpoint: endpoint.to_string(),
+                field: "market_data.ath.usd (was zero or missing)".to_string(),
+            });
+        };
+        Ok(Self {
+            current_price_usd,
+            ath_usd,
+            pct_of_ath,
+        })
+    }
+}
+
+#[cfg(test)]
+mod contract_price_vs_ath_tests {
+    use super::*;
+
+    #[test]
+    fn parses_real_shaped_coingecko_contract_response() {
+        let body = serde_json::json!({
+            "id": "example-coin",
+            "market_data": {
+                "current_price": { "usd": 0.002 },
+                "ath": { "usd": 0.01 }
+            }
+        });
+        let view = ContractPriceVsAth::from_json("coins/solana/contract/x", &body).unwrap();
+        assert_eq!(view.current_price_usd, 0.002);
+        assert_eq!(view.ath_usd, 0.01);
+        assert!((view.pct_of_ath - 20.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn missing_market_data_is_a_named_error_not_a_panic() {
+        let body = serde_json::json!({ "id": "example-coin" });
+        let err = ContractPriceVsAth::from_json("coins/solana/contract/x", &body).unwrap_err();
+        assert!(matches!(err, GeckoError::MissingField { .. }));
+    }
+
+    #[test]
+    fn zero_ath_is_rejected_rather_than_divided_by() {
+        let body = serde_json::json!({
+            "market_data": {
+                "current_price": { "usd": 1.0 },
+                "ath": { "usd": 0.0 }
+            }
+        });
+        let err = ContractPriceVsAth::from_json("coins/solana/contract/x", &body).unwrap_err();
+        assert!(matches!(err, GeckoError::MissingField { .. }));
     }
 }

@@ -54,16 +54,18 @@ market data, not a generic multi-chain report.
   run live against the real CoinGecko API with no key and produced a real
   report: 100 real Solana meme coins scored, top composite risk 0.621
   (`titcoin`), written to `data/gecko-analytics/solana-meme-coins-coins-markets.{md,json}`.
-- **Owner-only, not yet done**: no `COINGECKO_API_KEY` is configured, so
-  this submission currently runs on the keyless `/coins/markets` fallback
-  path, not the richer Onchain DEX pool data (liquidity, buyer/seller
-  counts, price-change windows). Signing up for the free Demo/Analyst plan
-  key (`coingecko.com/en/api/pricing` → Create Free Account → Developer
-  Dashboard → Add New Key) and setting `COINGECKO_API_KEY` in `.env`
-  upgrades the same binary to the Onchain DEX path automatically, no code
-  change needed. Logged in `plans/REMINDERS.md`.
+- **`COINGECKO_API_KEY` is now set** (updated 2026-12-09, re-verified live
+  this same session): `cargo run -p gecko_analytics --bin
+  longtail_analytics` with the key exported now hits the richer **Onchain
+  DEX trending-pools path** for real — `20 pools scored, top composite
+  risk: 0.410 (BP / USDC)`, written to
+  `data/gecko-analytics/solana-trending-pools.{md,json}`. This resolves
+  the "keyless fallback only" gap this section used to flag; no code
+  change was needed, same binary, same crate.
 - **Demo video recorded 2026-12-06** (see below) — the submission form's
-  remaining required field is filled.
+  remaining required field is filled. It still shows the keyless
+  `/coins/markets` path (recorded before the key was set); still an
+  accurate, real demo, and not required to be re-recorded to submit.
 
 ## Team members' X handles
 

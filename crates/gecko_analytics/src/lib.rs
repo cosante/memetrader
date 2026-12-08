@@ -41,7 +41,7 @@ pub mod pool;
 pub mod report;
 pub mod score;
 
-pub use client::GeckoClient;
+pub use client::{ContractPriceVsAth, GeckoClient};
 pub use coin_market::CoinMarketSnapshot;
 pub use coin_score::LongTailCoinScore;
 pub use error::{GeckoError, GeckoResult};

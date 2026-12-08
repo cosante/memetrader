@@ -12,11 +12,19 @@ Superteam, Dec 1-15 2026). Submitted under `@cosante`.
 ## What this is
 
 - A Rust workspace (`crates/*`, `apps/dashboard`) that implements the full
-  trading loop: candidate discovery → signal scoring → four independent
-  safety gates (RugCheck, CoinGecko's Onchain DEX & Pools API for
-  price-vs-ATH, pump.fun serial-launch detection, DexScreener X/Twitter
-  presence) → capped position sizing → execution → automatic exits
-  (stop-loss, take-profit, trailing stop, rug-exit).
+  trading loop: candidate discovery → signal scoring → safety gates
+  (`crates/risk`: mint/freeze authority, LP lock state, holder
+  concentration, a live sell-back honeypot probe, metadata sanity, and —
+  built 2026-12-09, Dec-1+ per the Trading track's own eligibility rule
+  — a **live CoinGecko price-vs-ATH gate**, `risk::ath_gate`, wired into
+  the real `paper --live` risk check; see `crates/risk/src/ath_gate.rs`)
+  → capped position sizing → execution → automatic exits (stop-loss,
+  take-profit, trailing stop, rug-exit). The original TypeScript live bot
+  (`live-v1`, see below) additionally ran RugCheck, pump.fun
+  serial-launch detection, and DexScreener X/Twitter-presence checks —
+  those three are not yet reimplemented as live gates in this Rust
+  workspace; `crates/signal_score` scores the first two offline, from
+  logged history, not live.
 - A real CLI (`crates/cli`, binary `memetrader`) with `trade
   propose|simulate|execute`, `research list|run|promote`, `report
   today|path`, and `paper` — a one-command run of the whole engine end to

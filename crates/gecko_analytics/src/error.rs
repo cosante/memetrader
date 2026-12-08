@@ -29,6 +29,9 @@ pub enum GeckoError {
     #[error("could not parse CoinGecko response from {0}: {1}")]
     Parse(String, #[source] serde_json::Error),
 
+    #[error("CoinGecko response from {endpoint} is missing expected field {field}")]
+    MissingField { endpoint: String, field: String },
+
     #[error("io error writing report to {path}: {source}")]
     Io {
         path: String,

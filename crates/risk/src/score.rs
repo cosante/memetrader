@@ -78,6 +78,14 @@ fn weight(flag: &RiskFlag) -> (u32, String) {
         RiskFlag::MetadataUriSuspicious { reason } => {
             (10, format!("metadata uri looks suspicious: {reason}"))
         }
+        RiskFlag::FarBelowAth { pct_of_ath_bps } => (
+            15,
+            format!(
+                "live CoinGecko price is only {:.2}% of this mint's own all-time high \
+                 ({pct_of_ath_bps} bps): likely a late entry into an already-dumped pump",
+                f64::from(*pct_of_ath_bps) / 100.0
+            ),
+        ),
     }
 }
 
@@ -91,6 +99,7 @@ fn flag_code(flag: &RiskFlag) -> &'static str {
         RiskFlag::Honeypot => "honeypot",
         RiskFlag::HoneypotUnknown => "honeypot_unknown",
         RiskFlag::MetadataUriSuspicious { .. } => "metadata_uri_suspicious",
+        RiskFlag::FarBelowAth { .. } => "far_below_ath",
     }
 }
 

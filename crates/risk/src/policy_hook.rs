@@ -26,6 +26,7 @@ pub enum RiskFlagKind {
     Honeypot,
     HoneypotUnknown,
     MetadataUriSuspicious,
+    FarBelowAth,
 }
 
 impl RiskFlag {
@@ -39,6 +40,7 @@ impl RiskFlag {
             RiskFlag::Honeypot => RiskFlagKind::Honeypot,
             RiskFlag::HoneypotUnknown => RiskFlagKind::HoneypotUnknown,
             RiskFlag::MetadataUriSuspicious { .. } => RiskFlagKind::MetadataUriSuspicious,
+            RiskFlag::FarBelowAth { .. } => RiskFlagKind::FarBelowAth,
         }
     }
 }

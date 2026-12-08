@@ -13,6 +13,12 @@ rpc = { path = "../rpc" }
 decode = { path = "../decode" }
 simulate = { path = "../simulate" }
 storage = { path = "../storage" }
+# `ath_gate.rs`: the live CoinGecko price-vs-ATH gate, Long Tail
+# hackathon Trading-track feature (2026-12-09). Reuses this crate's own
+# HTTP client/types rather than duplicating a second one; `gecko_analytics`
+# itself stays wallet-free either way (see its own `tests/no_wallet_deps.rs`,
+# which only checks what it depends on, not who depends on it).
+gecko_analytics = { path = "../gecko_analytics" }
 solana-sdk = "2"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
@@ -30,9 +36,14 @@ solana-program-pack = "3"
 # yet (`ingest`'s own `poll.rs` doc comment says so explicitly), so this
 # crate is the first real consumer and owns the base64 step itself.
 base64 = "0.22"
+# Normal (not dev-only) dependencies for the `ath-gate-check` bin below —
+# the one thing in this crate that runs a standalone `#[tokio::main]`
+# against the live CoinGecko API, proving `ath_gate.rs` for real.
+anyhow = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 tempfile = "3"
 # Test-only: `tests/authority_fixture.rs` builds a real `spl_token::state::Mint`
 # via the official `Pack`, which needs `spl_token`'s own `Pubkey`/`COption`
@@ -49,3 +60,7 @@ sha2 = "0.10"
 [lib]
 name = "risk"
 path = "src/lib.rs"
+
+[[bin]]
+name = "ath-gate-check"
+path = "src/bin/ath_gate_check.rs"

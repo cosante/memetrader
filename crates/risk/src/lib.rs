@@ -21,6 +21,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ath_gate;
 mod authorities;
 mod cache;
 mod error;
@@ -34,6 +35,7 @@ mod score;
 pub use authorities::{AuthorityView, SPL_TOKEN_2022_PROGRAM, SPL_TOKEN_PROGRAM};
 pub use cache::RiskCache;
 pub use error::{RiskError, RiskResult};
+pub use gecko_analytics::ContractPriceVsAth;
 pub use holders::{concentration, fetch_holder_map, HolderConcentration, HolderMap};
 pub use lp::LpView;
 pub use policy_hook::{HookOutcome, PolicyHook, RiskFlagKind};
@@ -56,11 +58,22 @@ pub enum RiskFlag {
     MintAuthorityActive,
     FreezeAuthorityActive,
     LpMintAuthorityActive,
-    LpMostlyUnlocked { locked_bps: u16 },
-    HolderConcentrationHigh { top_holder_bps: u16 },
+    LpMostlyUnlocked {
+        locked_bps: u16,
+    },
+    HolderConcentrationHigh {
+        top_holder_bps: u16,
+    },
     Honeypot,
     HoneypotUnknown,
-    MetadataUriSuspicious { reason: String },
+    MetadataUriSuspicious {
+        reason: String,
+    },
+    /// Live CoinGecko price has fallen to `pct_of_ath_bps / 100`% or
+    /// less of this mint's own all-time high — see `ath_gate.rs`.
+    FarBelowAth {
+        pct_of_ath_bps: u16,
+    },
 }
 
 /// A sell-back probe to run, plus which venue it targets — `venue` is
@@ -133,6 +146,12 @@ pub struct RiskReport {
     pub lp: Option<LpView>,
     pub holder_concentration: Option<HolderConcentration>,
     pub honeypot: Option<simulate::HoneypotVerdict>,
+    /// Live CoinGecko price-vs-ATH read, when a [`DefaultRiskChecker`]
+    /// configured via [`DefaultRiskChecker::with_gecko_ath_gate`] is the
+    /// one that produced this report. `None` either because that gate
+    /// isn't configured, or because CoinGecko has no listing for this
+    /// mint / the lookup failed — see `ath_gate.rs`.
+    pub ath: Option<ContractPriceVsAth>,
 }
 
 impl RiskReport {
@@ -151,6 +170,7 @@ impl RiskReport {
             lp: None,
             holder_concentration: None,
             honeypot: None,
+            ath: None,
         }
     }
 }
@@ -186,6 +206,12 @@ pub trait RiskChecker: Send + Sync {
 pub struct DefaultRiskChecker {
     cache: RiskCache,
     store: Option<Arc<dyn storage::Store>>,
+    /// Live CoinGecko price-vs-ATH gate (`ath_gate.rs`) — opt-in, since
+    /// it is the one check in this crate that makes a real outbound
+    /// network call rather than reading an already-fetched account. Not
+    /// configured by [`Self::new`]/[`Self::with_store`]; see
+    /// [`Self::with_gecko_ath_gate`].
+    gecko: Option<Arc<gecko_analytics::GeckoClient>>,
 }
 
 /// `storage::Store` is a plain trait object with no `Debug` bound of its
@@ -196,6 +222,7 @@ impl std::fmt::Debug for DefaultRiskChecker {
         f.debug_struct("DefaultRiskChecker")
             .field("cache", &self.cache)
             .field("store_configured", &self.store.is_some())
+            .field("gecko_ath_gate_configured", &self.gecko.is_some())
             .finish()
     }
 }
@@ -215,7 +242,28 @@ impl DefaultRiskChecker {
         Self {
             cache: RiskCache::default(),
             store: Some(store),
+            gecko: None,
         }
+    }
+
+    /// Turns on the live CoinGecko price-vs-ATH gate (`ath_gate.rs`)
+    /// for every check this instance runs from now on. A lookup failure
+    /// never fails the whole check (see `ath_gate::check`'s own doc
+    /// comment) — this only ever adds a flag, it never removes the
+    /// ability to get a report back.
+    pub fn with_gecko_ath_gate(mut self, client: Arc<gecko_analytics::GeckoClient>) -> Self {
+        self.gecko = Some(client);
+        self
+    }
+
+    /// Same as [`Self::with_gecko_ath_gate`], but builds the
+    /// [`gecko_analytics::GeckoClient`] itself (reading
+    /// `COINGECKO_API_KEY` from the environment if set — the gate's own
+    /// endpoint is genuinely keyless either way, see `ath_gate.rs`), so
+    /// a caller that only wants "turn this gate on" never needs its own
+    /// `gecko_analytics` dependency just to construct one.
+    pub fn with_gecko_ath_gate_from_env(self) -> Self {
+        self.with_gecko_ath_gate(Arc::new(gecko_analytics::GeckoClient::new()))
     }
 
     /// Entries currently held in this checker's cache — exposed for
@@ -269,6 +317,15 @@ impl RiskChecker for DefaultRiskChecker {
         if let Some(meta) = &input.metadata {
             flags.extend(metadata::check(&meta.name, &meta.symbol, &meta.uri));
         }
+        let ath = match &self.gecko {
+            Some(gecko) => {
+                let (view, ath_flags) =
+                    ath_gate::check(gecko, &input.mint_account.to_string()).await;
+                flags.extend(ath_flags);
+                view
+            }
+            None => None,
+        };
 
         let (score, explanation) = score::composite(&flags);
         let report = RiskReport {
@@ -281,6 +338,7 @@ impl RiskChecker for DefaultRiskChecker {
             lp,
             holder_concentration,
             honeypot: honeypot_verdict,
+            ath,
         };
 
         if let Some(store) = &self.store {
