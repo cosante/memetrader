@@ -1,0 +1,29 @@
+[package]
+name = "exit_policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The workspace's own ExitPolicy trait (lifted out of crates/shadow, 2026-12-06): FlatTpStopPolicy (the live TS bot's real tpSmall/stop/timeStopH thresholds) plus a trailing-stop + time-decay policy, and a replay harness that reconstructs real price paths for the bot's real closed trades (bot.log + data/signal/ for which trades, DexScreener + public Solana RPC for prices, never Gecko/CoinGecko) to compare policies on real numbers, not fixtures."
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+
+[dev-dependencies]
+wiremock = "0.6"
+tempfile = "3"
+
+[lib]
+name = "exit_policy"
+path = "src/lib.rs"
+
+[[bin]]
+name = "exit-policy-replay"
+path = "src/bin/replay.rs"

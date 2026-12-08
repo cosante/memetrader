@@ -17,7 +17,7 @@
 use chrono::{DateTime, Utc};
 use papertrade::{AccountView, MarketTick, Strategy, StrategyAction};
 
-use crate::exit_policy::{ExitContext, ExitPolicy, ExitReason};
+use exit_policy::{ExitContext, ExitPolicy, ExitReason};
 
 /// One shadow position's strategy: buy on the very first tick it ever
 /// sees, then hold until `policy` reports an exit.
@@ -97,7 +97,7 @@ impl<P: ExitPolicy> Strategy for PaperExitStrategy<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exit_policy::FlatTpStopPolicy;
+    use exit_policy::FlatTpStopPolicy;
     use types::UsdMicros;
 
     fn view(position_token_amount: u64) -> AccountView {

@@ -1737,6 +1737,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "executor"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "ix",
+ "kill",
+ "lander",
+ "papertrade",
+ "policy",
+ "rand 0.8.8",
+ "rpc",
+ "serde",
+ "simulate",
+ "solana-pubkey 2.4.0",
+ "storage",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "types",
+ "wiremock",
+]
+
+[[package]]
+name = "exit_policy"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "clap",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "wiremock",
+]
+
+[[package]]
 name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4650,6 +4690,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "clap",
+ "exit_policy",
  "papertrade",
  "reqwest",
  "risk",

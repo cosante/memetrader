@@ -17,10 +17,10 @@ use solana_pubkey::Pubkey;
 use types::{Mint, UsdMicros, Venue};
 
 use crate::error::{ShadowError, ShadowResult};
-use crate::exit_policy::{ExitPolicy, FlatTpStopPolicy};
 use crate::journal::{Journal, JournalEntry};
 use crate::sources::{Candidate, DexScreenerClient, JupiterTrendingClient, PumpfunOnchain};
 use crate::strategy::PaperExitStrategy;
+use exit_policy::{ExitPolicy, FlatTpStopPolicy};
 
 /// Runtime configuration. Defaults reuse the TS live bot's own real,
 /// currently-running numbers (`~/.padre-bot/bot.mjs`'s `CFG`/`AUTO`

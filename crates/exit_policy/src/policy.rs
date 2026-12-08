@@ -1,26 +1,26 @@
-//! Pluggable exit policy for shadow-mode paper positions.
+//! The workspace's own pluggable exit-policy trait.
 //!
-//! A real `exit_policy` crate is being built in parallel by another
-//! agent (per `plans/memetrader.md`) to own this decision for the whole
-//! workspace. This module intentionally does **not** depend on that
-//! crate — it defines its own small, local [`ExitPolicy`] trait so
-//! `shadow` can ship today and swap in the real crate later by writing
-//! one adapter `impl ExitPolicy for Adapter` instead of rewiring the
-//! engine.
+//! Lifted verbatim (same types, same numbers, same tests) out of
+//! `crates/shadow/src/exit_policy.rs` 2026-12-06, per
+//! `plans/memetrader.md`'s own SHADOW-1 entry: that crate's doc comment
+//! named this exact move ("once that crate lands, swap it in with one
+//! adapter `impl ExitPolicy for Adapter`") — the move turned out to be a
+//! direct swap, not an adapter, since this crate's trait is the same
+//! shape `shadow` already used.
 //!
 //! [`FlatTpStopPolicy`]'s default numbers (`1.15x` take-profit, `0.7x`
 //! stop, 24h time-stop) are not invented for this crate — they are the
 //! live TS bot's own real, currently-running thresholds
 //! (`~/.padre-bot/bot.mjs`'s `CFG.tpSmall`/`CFG.stop`/`CFG.timeStopH`),
-//! so shadow mode's default behavior is directly comparable to what the
-//! TS bot is actually doing with real capital.
+//! so every policy built on top of this trait is directly comparable to
+//! what the TS bot is actually doing with real capital.
 
 use chrono::{DateTime, Duration, Utc};
 
 /// Everything an [`ExitPolicy`] needs to decide whether to close one
-/// open paper position right now. Deliberately narrow (price + time
-/// only) so a policy stays a pure function of observable state, never
-/// reaching back into the engine or the network itself.
+/// open position right now. Deliberately narrow (price + time only) so
+/// a policy stays a pure function of observable state, never reaching
+/// back into an engine or the network itself.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ExitContext {
     pub entry_price_usd: f64,
@@ -45,15 +45,20 @@ impl ExitContext {
     }
 }
 
-/// Why a policy decided to exit, written straight into the journal so a
-/// later read of `data/shadow/shadow.sqlite3` can tell take-profits from
-/// stops from time-stops without re-deriving it from price history.
+/// Why a policy decided to exit, written straight into a journal/report
+/// so a later read can tell take-profits from stops from time-stops
+/// without re-deriving it from price history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExitReason {
     TakeProfit,
     StopLoss,
     TimeStop,
+    /// A trailing stop that armed (price ran up far enough) then gave
+    /// back enough from its own high-water mark — distinct from
+    /// [`ExitReason::StopLoss`], which fires relative to entry, not a
+    /// running high.
+    TrailingStop,
 }
 
 impl ExitReason {
@@ -62,16 +67,16 @@ impl ExitReason {
             ExitReason::TakeProfit => "take_profit",
             ExitReason::StopLoss => "stop_loss",
             ExitReason::TimeStop => "time_stop",
+            ExitReason::TrailingStop => "trailing_stop",
         }
     }
 }
 
-/// A pluggable rule for closing an open shadow paper position.
-/// `evaluate` takes `&mut self` so a stateful policy (e.g. a trailing
-/// stop that has to remember a running high-water mark) can keep that
-/// state between ticks of the *same* position — [`crate::engine`]
-/// constructs one policy instance per open position, never shares one
-/// across positions.
+/// A pluggable rule for closing an open position. `evaluate` takes
+/// `&mut self` so a stateful policy (e.g. a trailing stop that has to
+/// remember a running high-water mark) can keep that state between
+/// ticks of the *same* position — callers construct one policy instance
+/// per open position, never share one across positions.
 pub trait ExitPolicy: Send {
     fn evaluate(&mut self, ctx: &ExitContext) -> Option<ExitReason>;
     fn name(&self) -> &'static str;
@@ -81,8 +86,8 @@ pub trait ExitPolicy: Send {
 /// stop, no trailing logic. Same shape as the TS bot's own `tpSmall`/
 /// `stop`/`timeStopH` (the bot also has a second `tpHalf`+`trail` tier
 /// this default does not replicate — kept intentionally simple so this
-/// is the obvious, swappable baseline the real `exit_policy` crate can
-/// later beat).
+/// is the obvious baseline [`crate::trailing::TrailingStopTimeDecayPolicy`]
+/// is built to try to beat).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FlatTpStopPolicy {
     pub take_profit_multiple: f64,

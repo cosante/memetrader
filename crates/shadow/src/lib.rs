@@ -38,12 +38,14 @@
 
 pub mod engine;
 pub mod error;
-pub mod exit_policy;
 pub mod journal;
 pub mod sources;
 pub mod strategy;
 
 pub use engine::{ShadowConfig, ShadowEngine};
 pub use error::{ShadowError, ShadowResult};
+// Re-exported from the real `exit_policy` crate (2026-12-06) — see
+// that crate's own doc comment: this is the direct swap this crate's
+// own doc comment above anticipated, not an adapter.
 pub use exit_policy::{ExitContext, ExitPolicy, ExitReason, FlatTpStopPolicy};
 pub use journal::{Journal, JournalEntry};

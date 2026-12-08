@@ -8,6 +8,7 @@ description = "memetrader shadow mode: a long-running process that watches the s
 
 [dependencies]
 types = { path = "../types" }
+exit_policy = { path = "../exit_policy" }
 papertrade = { path = "../papertrade" }
 risk = { path = "../risk" }
 rpc = { path = "../rpc" }

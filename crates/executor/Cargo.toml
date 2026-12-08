@@ -1,0 +1,33 @@
+[package]
+name = "executor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "One execution interface, two backends: PaperBackend (papertrade::PaperEngine's own PaperAccount) and LiveBackend (this workspace's existing signer/lander/ix crates, via lander::Lander). LiveBackend refuses to sign or send unless ~/.memetrader/LIVE exists at call time, re-checked on every order — with the file missing it returns a typed error before touching lander/signer/RPC at all. Both backends build the identical OrderIntent from the same TradeIntent before doing anything backend-specific (execution parity)."
+
+[dependencies]
+types = { path = "../types" }
+papertrade = { path = "../papertrade" }
+lander = { path = "../lander" }
+ix = { path = "../ix" }
+simulate = { path = "../simulate" }
+async-trait = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+rand = "0.8"
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tempfile = "3"
+wiremock = "0.6"
+kill = { path = "../kill" }
+policy = { path = "../policy" }
+storage = { path = "../storage" }
+rpc = { path = "../rpc" }
+solana-pubkey = "2"
+
+[lib]
+name = "executor"
+path = "src/lib.rs"
