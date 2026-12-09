@@ -16,15 +16,31 @@ Superteam, Dec 1-15 2026). Submitted under `@cosante`.
   (`crates/risk`: mint/freeze authority, LP lock state, holder
   concentration, a live sell-back honeypot probe, metadata sanity, and —
   built 2026-12-09, Dec-1+ per the Trading track's own eligibility rule
-  — a **live CoinGecko price-vs-ATH gate**, `risk::ath_gate`, wired into
-  the real `paper --live` risk check; see `crates/risk/src/ath_gate.rs`)
-  → capped position sizing → execution → automatic exits (stop-loss,
-  take-profit, trailing stop, rug-exit). The original TypeScript live bot
-  (`live-v1`, see below) additionally ran RugCheck, pump.fun
-  serial-launch detection, and DexScreener X/Twitter-presence checks —
-  those three are not yet reimplemented as live gates in this Rust
-  workspace; `crates/signal_score` scores the first two offline, from
-  logged history, not live.
+  — four live gates: the **CoinGecko price-vs-ATH gate**
+  (`risk::ath_gate`, `crates/risk/src/ath_gate.rs`), and the three gates
+  this README used to describe as "TS-only" — all now real,
+  live, wired into `paper --live`'s own risk check: a **live RugCheck
+  gate** (`risk::rugcheck_gate`, `GET api.rugcheck.xyz/v1/tokens/{mint}/report`,
+  danger risks / `rugged` / score / LP-locked% / mutable metadata /
+  creator balance / insider holdings / insider networks — every
+  threshold ported from the owner's real production TS bot's own
+  `rugCheck()`), a **live pump.fun serial-launch ("launch-farming")
+  gate** (`risk::serial_launch_gate`, real on-chain
+  `getProgramAccounts`(memcmp on the bonding curve's own `creator`
+  field) + `getSignaturesForAddress` via a new `rpc::ProgramAccountFetcher`
+  trait, `crates/rpc/src/program_accounts.rs` — ported from that same
+  bot's `serialDevCheck()`), and a **live DexScreener X/Twitter-presence
+  gate** (`risk::socials_gate`, real `info.socials` field on
+  `api.dexscreener.com`'s own token-pairs response, with the same
+  brand-account/not-a-post-link rejections that bot's `socialCheck()`
+  used — cross-mint handle-reuse tracking is the one piece of that
+  function not ported, since this crate's `RiskChecker` has no
+  persistent per-handle state today; stated here rather than silently
+  dropped) → capped position sizing → execution → automatic exits
+  (stop-loss, take-profit, trailing stop, rug-exit). `crates/signal_score`
+  still separately scores two of these signals offline, from logged
+  history, for the learned model that crate trains — unrelated to these
+  four now-live gates.
 - A real CLI (`crates/cli`, binary `memetrader`) with `trade
   propose|simulate|execute`, `research list|run|promote`, `report
   today|path`, and `paper` — a one-command run of the whole engine end to

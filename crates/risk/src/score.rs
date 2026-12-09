@@ -86,6 +86,78 @@ fn weight(flag: &RiskFlag) -> (u32, String) {
                 f64::from(*pct_of_ath_bps) / 100.0
             ),
         ),
+        RiskFlag::RugCheckDanger { reason } => (
+            40,
+            format!("live RugCheck danger-level risk: {reason}"),
+        ),
+        RiskFlag::RugCheckRugged => (
+            100,
+            "live RugCheck marked this mint rugged".to_string(),
+        ),
+        RiskFlag::RugCheckScoreHigh { score } => (
+            20,
+            format!(
+                "live RugCheck normalised risk score {score} exceeds {:.0} (higher = riskier)",
+                crate::rugcheck_gate::SCORE_MAX
+            ),
+        ),
+        RiskFlag::RugCheckLpLockedLow { locked_pct_bps } => (
+            20,
+            format!(
+                "live RugCheck's primary market has only {:.1}% of LP locked/burned",
+                f64::from(*locked_pct_bps) / 100.0
+            ),
+        ),
+        RiskFlag::RugCheckMutableMetadata => (
+            15,
+            "live RugCheck reports this mint's metadata as still mutable".to_string(),
+        ),
+        RiskFlag::RugCheckCreatorBalanceHigh { pct_bps } => (
+            15,
+            format!(
+                "live RugCheck: creator wallet holds {:.1}% of total supply",
+                f64::from(*pct_bps) / 100.0
+            ),
+        ),
+        RiskFlag::RugCheckInsiderHoldingsHigh { pct_bps } => (
+            15,
+            format!(
+                "live RugCheck: flagged insider holders control {:.1}% of total supply",
+                f64::from(*pct_bps) / 100.0
+            ),
+        ),
+        RiskFlag::RugCheckInsiderNetworks { count } => (
+            (u32::from(*count) * 10).min(30),
+            format!("live RugCheck found {count} transfer-linked insider/bundler network(s)"),
+        ),
+        RiskFlag::SerialLauncherHigh { launches_in_window } => (
+            30,
+            format!(
+                "this mint's creator wallet launched {launches_in_window} pump.fun bonding curve(s) in the last 24h: likely launch-farming"
+            ),
+        ),
+        RiskFlag::SerialLauncherModerate { launches_in_window } => (
+            15,
+            format!(
+                "this mint's creator wallet launched {launches_in_window} pump.fun bonding curve(s) in the last 24h"
+            ),
+        ),
+        RiskFlag::SerialLauncherUnknown => (
+            5,
+            "this mint's creator wallet has too many pump.fun curves to fully scan for serial launches".to_string(),
+        ),
+        RiskFlag::NoXPresence => (
+            10,
+            "live DexScreener lists no X/Twitter account for this mint".to_string(),
+        ),
+        RiskFlag::XHandleNotAnAccount => (
+            10,
+            "live DexScreener's listed X link is not a real account (a status/community link)".to_string(),
+        ),
+        RiskFlag::XHandleIsBrandAccount { handle } => (
+            20,
+            format!("live DexScreener's listed X handle (@{handle}) is a famous/brand account, not this coin's own"),
+        ),
     }
 }
 
@@ -100,6 +172,20 @@ fn flag_code(flag: &RiskFlag) -> &'static str {
         RiskFlag::HoneypotUnknown => "honeypot_unknown",
         RiskFlag::MetadataUriSuspicious { .. } => "metadata_uri_suspicious",
         RiskFlag::FarBelowAth { .. } => "far_below_ath",
+        RiskFlag::RugCheckDanger { .. } => "rugcheck_danger",
+        RiskFlag::RugCheckRugged => "rugcheck_rugged",
+        RiskFlag::RugCheckScoreHigh { .. } => "rugcheck_score_high",
+        RiskFlag::RugCheckLpLockedLow { .. } => "rugcheck_lp_locked_low",
+        RiskFlag::RugCheckMutableMetadata => "rugcheck_mutable_metadata",
+        RiskFlag::RugCheckCreatorBalanceHigh { .. } => "rugcheck_creator_balance_high",
+        RiskFlag::RugCheckInsiderHoldingsHigh { .. } => "rugcheck_insider_holdings_high",
+        RiskFlag::RugCheckInsiderNetworks { .. } => "rugcheck_insider_networks",
+        RiskFlag::SerialLauncherHigh { .. } => "serial_launcher_high",
+        RiskFlag::SerialLauncherModerate { .. } => "serial_launcher_moderate",
+        RiskFlag::SerialLauncherUnknown => "serial_launcher_unknown",
+        RiskFlag::NoXPresence => "no_x_presence",
+        RiskFlag::XHandleNotAnAccount => "x_handle_not_an_account",
+        RiskFlag::XHandleIsBrandAccount { .. } => "x_handle_is_brand_account",
     }
 }
 

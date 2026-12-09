@@ -42,9 +42,23 @@ base64 = "0.22"
 anyhow = "1"
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+# `rugcheck_gate.rs`/`socials_gate.rs`: two more Long Tail hackathon
+# Trading-track gates built 2026-12-09, each a real HTTP client over a
+# keyless public API (RugCheck, DexScreener) ported from the owner's
+# real TypeScript production bot's `rugCheck()`/`socialCheck()`
+# (`~/.padre-bot/bot.mjs`). Same client convention `gecko_analytics`
+# already uses; no shared sibling crate exists for either API today, so
+# each gate owns its own tiny client rather than inventing a shared one
+# neither needs more than once.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 [dev-dependencies]
 tempfile = "3"
+# Test-only: `rugcheck_gate.rs`/`socials_gate.rs` tests mock the real
+# RugCheck/DexScreener HTTP responses rather than hitting the live APIs
+# — same local-mock-server convention `exit_policy`'s own
+# `DexScreenerClient` tests already use.
+wiremock = "0.6"
 # Test-only: `tests/authority_fixture.rs` builds a real `spl_token::state::Mint`
 # via the official `Pack`, which needs `spl_token`'s own `Pubkey`/`COption`
 # types directly (not `solana_sdk::pubkey::Pubkey`) — same version `decode`'s
@@ -64,3 +78,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "ath-gate-check"
 path = "src/bin/ath_gate_check.rs"
+
+[[bin]]
+name = "safety-gates-check"
+path = "src/bin/safety_gates_check.rs"

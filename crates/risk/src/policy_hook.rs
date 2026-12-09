@@ -27,6 +27,20 @@ pub enum RiskFlagKind {
     HoneypotUnknown,
     MetadataUriSuspicious,
     FarBelowAth,
+    RugCheckDanger,
+    RugCheckRugged,
+    RugCheckScoreHigh,
+    RugCheckLpLockedLow,
+    RugCheckMutableMetadata,
+    RugCheckCreatorBalanceHigh,
+    RugCheckInsiderHoldingsHigh,
+    RugCheckInsiderNetworks,
+    SerialLauncherHigh,
+    SerialLauncherModerate,
+    SerialLauncherUnknown,
+    NoXPresence,
+    XHandleNotAnAccount,
+    XHandleIsBrandAccount,
 }
 
 impl RiskFlag {
@@ -41,6 +55,22 @@ impl RiskFlag {
             RiskFlag::HoneypotUnknown => RiskFlagKind::HoneypotUnknown,
             RiskFlag::MetadataUriSuspicious { .. } => RiskFlagKind::MetadataUriSuspicious,
             RiskFlag::FarBelowAth { .. } => RiskFlagKind::FarBelowAth,
+            RiskFlag::RugCheckDanger { .. } => RiskFlagKind::RugCheckDanger,
+            RiskFlag::RugCheckRugged => RiskFlagKind::RugCheckRugged,
+            RiskFlag::RugCheckScoreHigh { .. } => RiskFlagKind::RugCheckScoreHigh,
+            RiskFlag::RugCheckLpLockedLow { .. } => RiskFlagKind::RugCheckLpLockedLow,
+            RiskFlag::RugCheckMutableMetadata => RiskFlagKind::RugCheckMutableMetadata,
+            RiskFlag::RugCheckCreatorBalanceHigh { .. } => RiskFlagKind::RugCheckCreatorBalanceHigh,
+            RiskFlag::RugCheckInsiderHoldingsHigh { .. } => {
+                RiskFlagKind::RugCheckInsiderHoldingsHigh
+            }
+            RiskFlag::RugCheckInsiderNetworks { .. } => RiskFlagKind::RugCheckInsiderNetworks,
+            RiskFlag::SerialLauncherHigh { .. } => RiskFlagKind::SerialLauncherHigh,
+            RiskFlag::SerialLauncherModerate { .. } => RiskFlagKind::SerialLauncherModerate,
+            RiskFlag::SerialLauncherUnknown => RiskFlagKind::SerialLauncherUnknown,
+            RiskFlag::NoXPresence => RiskFlagKind::NoXPresence,
+            RiskFlag::XHandleNotAnAccount => RiskFlagKind::XHandleNotAnAccount,
+            RiskFlag::XHandleIsBrandAccount { .. } => RiskFlagKind::XHandleIsBrandAccount,
         }
     }
 }

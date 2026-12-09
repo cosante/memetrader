@@ -7,9 +7,12 @@
 //! against `https://api.jup.ag/price/v3` — free, no signup, no paid
 //! endpoint) -> risk gate (`risk::DefaultRiskChecker`, a real read-only
 //! on-chain mint-authority check over a free public Solana RPC
-//! endpoint, plus the live CoinGecko price-vs-ATH gate
-//! (`risk::ath_gate`, Long Tail hackathon Trading-track feature,
-//! 2026-12-09) — see `risk_gate` below) -> strategy
+//! endpoint, plus four live Long Tail hackathon Trading-track gates,
+//! all built 2026-12-09 — the CoinGecko price-vs-ATH gate
+//! (`risk::ath_gate`), and the three gates `README.md` used to
+//! describe as TS-only (`risk::rugcheck_gate`,
+//! `risk::serial_launch_gate`, `risk::socials_gate`) — see `risk_gate`
+//! below) -> strategy
 //! (`papertrade::SimpleLiveMomentum`, shared with `papertrade`'s own
 //! `live_smoke` example, only run when the risk gate does not block)
 //! -> paper fills (`papertrade::PaperEngine`, the same
@@ -24,6 +27,7 @@
 //! nothing here signs or sends a transaction.
 
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -73,16 +77,30 @@ fn parse_mint(mint_str: &str) -> Result<Mint, String> {
 
 async fn risk_gate(mint_str: &str) -> Result<(Mint, RiskReport), String> {
     let mint = parse_mint(mint_str)?;
-    let pool = public_rpc_pool();
-    // Long Tail hackathon Trading-track feature (2026-12-09): the live
-    // CoinGecko price-vs-ATH gate (`risk::ath_gate`) is on for this real
-    // paper-trading path, alongside the on-chain mint/freeze-authority
-    // checks above — this is the one place in this workspace CoinGecko
-    // data is now actually core to a strategy's own risk gate, not just
+    // `Arc` so the same pool can serve as both this call's plain
+    // `&dyn AccountFetcher`/`&dyn Simulator` arguments below AND as the
+    // `Arc<dyn rpc::ProgramAccountFetcher>` the serial-launch gate
+    // needs — one real pool, three borrow shapes, never a second
+    // connection.
+    let pool = Arc::new(public_rpc_pool());
+    // Long Tail hackathon Trading-track features, all built 2026-12-09:
+    // the live CoinGecko price-vs-ATH gate (`risk::ath_gate`), plus the
+    // three gates `README.md` used to describe as TS-only — RugCheck
+    // (`risk::rugcheck_gate`), pump.fun serial-launch detection
+    // (`risk::serial_launch_gate`, reusing this same `pool` as its
+    // `rpc::ProgramAccountFetcher`), and DexScreener X/Twitter presence
+    // (`risk::socials_gate`) — all on for this real paper-trading path,
+    // alongside the on-chain mint/freeze-authority checks above. This
+    // is the one place in this workspace every one of these checks is
+    // now actually wired into a strategy's own risk gate, not just
     // described in README prose.
-    let checker = DefaultRiskChecker::new().with_gecko_ath_gate_from_env();
+    let checker = DefaultRiskChecker::new()
+        .with_gecko_ath_gate_from_env()
+        .with_rugcheck_gate_from_env()
+        .with_serial_launch_gate(pool.clone(), risk::SerialLaunchConfig::default())
+        .with_dexscreener_socials_gate_from_env();
     let report = checker
-        .check(&pool, &pool, &RiskCheckInput::new(mint))
+        .check(pool.as_ref(), pool.as_ref(), &RiskCheckInput::new(mint))
         .await
         .map_err(|e| format!("risk check failed: {e}"))?;
     Ok((mint, report))

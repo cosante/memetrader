@@ -29,6 +29,7 @@ mod error;
 mod health;
 mod metrics;
 pub mod pool;
+mod program_accounts;
 mod send;
 mod simulate;
 mod ws;
@@ -43,6 +44,7 @@ pub use error::{RpcError, RpcResult};
 pub use health::EndpointHealth;
 pub use metrics::EndpointMetricsSnapshot;
 pub use pool::{Endpoint, Pool, RpcKind};
+pub use program_accounts::{ProgramAccountEntry, ProgramAccountFetcher, SignatureInfo};
 pub use send::{SendResult, Sender};
 pub use simulate::{SimResult, Simulator};
 pub use ws::{subscribe_account, subscribe_logs_mentioning, subscribe_program, WsSubscription};
@@ -111,5 +113,27 @@ impl AccountFetcher for Pool {
         pubkeys: &[Pubkey],
     ) -> RpcResult<Vec<Option<AccountData>>> {
         accounts::get_multiple_accounts(self, pubkeys).await
+    }
+}
+
+#[async_trait]
+impl ProgramAccountFetcher for Pool {
+    async fn get_program_accounts_memcmp(
+        &self,
+        program_id: &Pubkey,
+        offset: usize,
+        needle: &Pubkey,
+        data_slice: Option<(usize, usize)>,
+    ) -> RpcResult<Vec<ProgramAccountEntry>> {
+        program_accounts::get_program_accounts_memcmp(self, program_id, offset, needle, data_slice)
+            .await
+    }
+
+    async fn get_signatures_for_address(
+        &self,
+        address: &Pubkey,
+        limit: usize,
+    ) -> RpcResult<Vec<SignatureInfo>> {
+        program_accounts::get_signatures_for_address(self, address, limit).await
     }
 }

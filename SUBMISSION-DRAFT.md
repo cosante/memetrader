@@ -45,9 +45,75 @@ ath-gate-check` against two real, CoinGecko-listed Solana meme-coin
 mints (BONK, dogwifhat) with `COINGECKO_API_KEY` set — both resolved and
 both correctly flagged far below their own all-time highs (BONK 3.24% of
 ATH, dogwifhat 2.48% of ATH), proving the gate against the live API, not
-a fixture. `cargo test -p risk` (38/38) and `cargo test -p gecko_analytics`
+a fixture. `cargo test -p risk` (71/71) and `cargo test -p gecko_analytics`
 (20/20) both pass; `cargo clippy --workspace -- -D warnings` and
 `cargo check --workspace` are both clean with this change in.
+
+## The other three safety gates: now live too, not TS-only
+
+This README (and an earlier draft of this submission) stated that
+RugCheck, pump.fun serial-launch detection, and DexScreener
+X/Twitter-presence were still TS-only, ported from the owner's real
+production bot only as an *offline* training signal
+(`crates/signal_score`), never as a *live* gate in this workspace. As of
+2026-12-09 that gap is closed — all three are real, live Rust gates in
+`crates/risk`, each a direct, threshold-for-threshold port of that same
+production bot's own functions:
+
+- **`risk::rugcheck_gate`** — `GET api.rugcheck.xyz/v1/tokens/{mint}/report`,
+  RugCheck's own real, keyless public report endpoint. Ported from the
+  bot's `rugCheck()`: flags a `danger`-level risk, `rugged: true`, a
+  `score_normalised` above 50 (RugCheck's own convention: higher =
+  riskier), primary-market LP locked below 70%, mutable metadata,
+  creator-wallet balance above 5% of supply, flagged-insider holdings
+  above 15%, and reports any transfer-linked insider/bundler network
+  count RugCheck's own graph finds.
+- **`risk::serial_launch_gate`** — real on-chain detection of pump.fun
+  "launch-farming" (a creator wallet serially launching coins to farm
+  its own 0.30% curve fee regardless of whether any one coin works).
+  Ported from the bot's `serialDevCheck()`, onto a new
+  `rpc::ProgramAccountFetcher` trait
+  (`crates/rpc/src/program_accounts.rs`) adding real
+  `getProgramAccounts` (memcmp-filtered on the pump.fun bonding curve's
+  own `creator` field, data-sliced to just its `complete`/migrated byte)
+  and `getSignaturesForAddress` calls to this workspace's existing
+  multi-endpoint `rpc::Pool` — flags 10+ launches by the same creator in
+  24h.
+- **`risk::socials_gate`** — reads the same real, keyless
+  `api.dexscreener.com/latest/dex/tokens/{mint}` response
+  `crates/exit_policy`/`crates/shadow` already call for price, but its
+  `info.socials` field instead. Ported from the bot's `socialCheck()`:
+  flags no X/Twitter listed at all, a listed link that is a
+  community/status link rather than a real account, or a listed handle
+  that is a famous/brand account (not the coin's own) — the exact same
+  35-handle brand list that bot's own `BORROWED_X` uses. **Stated
+  honestly**: that bot's fourth leg, rejecting a handle already seen on
+  a *different* mint this same run, is not ported — this crate's
+  `RiskChecker` has no persistent per-handle state today, and this is
+  said here rather than silently dropped.
+
+All three are wired into `DefaultRiskChecker` the same opt-in way
+`ath_gate` is (`with_rugcheck_gate_from_env`,
+`with_serial_launch_gate`, `with_dexscreener_socials_gate_from_env`),
+and all three are turned **on**, alongside `ath_gate`, in the real
+`memetrader paper --live` risk-gate path.
+
+**Run live for real, 2026-12-09**: `cargo run -p risk --bin
+safety-gates-check` against three real pump.fun mints pulled straight
+from the owner's own production bot's append-only log — RugCheck
+resolved two of the three and raised real flags (one scored 63/100 with
+a "Large Amount of LP Unlocked" danger risk and 1 insider network; the
+other had 7 insider networks), DexScreener found a real own X handle on
+two of the three and no listing on the third, and the serial-launch
+gate then ran on-chain against the first real creator wallet RugCheck
+resolved and found 1 real bonding curve, 0 in the last 24h. Output
+saved to `data/risk-safety-gates/run-20261209T002855Z.json`. A second
+live run, the full `memetrader paper --live --mint
+DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263` CLI path with every gate
+on at once, is saved to
+`data/risk-safety-gates/paper-live-with-all-gates-20261209.json` — all
+four gates (`ath`, `rugcheck`, `serial_launch`, `socials`) present real
+data in that one risk report.
 
 ## How does your project use Solana?
 
@@ -80,7 +146,11 @@ every onchain call 401ing without one — worth a docs fix.
   workspace clean; `cargo run --bin memetrader -- --help` runs for real
   and exposes `trade`, `research`, `report`, and `paper` subcommands. The
   wallet (`Hg5wCc2RCuYNS21inM7zyqk89buyms4b76wTNcqGw1mH`) is public and
-  live on Solana mainnet.
+  live on Solana mainnet. All four live Trading-track risk gates
+  (`ath_gate`, `rugcheck_gate`, `serial_launch_gate`, `socials_gate`)
+  are wired into `paper --live` and all produced real data in a single
+  live run against BONK (saved to
+  `data/risk-safety-gates/paper-live-with-all-gates-20261209.json`).
 - **The real trade history** (14 scored closed trades, 2 wins, 12 losses,
   14.3% win rate, -0.0354 SOL net) came from the owner's earlier
   TypeScript production bot against this same wallet, published

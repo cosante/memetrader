@@ -30,7 +30,10 @@ mod honeypot;
 mod lp;
 mod metadata;
 mod policy_hook;
+pub mod rugcheck_gate;
 mod score;
+pub mod serial_launch_gate;
+pub mod socials_gate;
 
 pub use authorities::{AuthorityView, SPL_TOKEN_2022_PROGRAM, SPL_TOKEN_PROGRAM};
 pub use cache::RiskCache;
@@ -39,7 +42,10 @@ pub use gecko_analytics::ContractPriceVsAth;
 pub use holders::{concentration, fetch_holder_map, HolderConcentration, HolderMap};
 pub use lp::LpView;
 pub use policy_hook::{HookOutcome, PolicyHook, RiskFlagKind};
+pub use rugcheck_gate::{RugCheckClient, RugCheckError, RugCheckSummary};
 pub use score::{RiskBand, RiskScore};
+pub use serial_launch_gate::{SerialLaunchConfig, SerialLaunchSummary};
+pub use socials_gate::{DexScreenerSocialsClient, SocialsError, SocialsFinding};
 
 use std::sync::Arc;
 
@@ -73,6 +79,70 @@ pub enum RiskFlag {
     /// less of this mint's own all-time high — see `ath_gate.rs`.
     FarBelowAth {
         pct_of_ath_bps: u16,
+    },
+    /// Live RugCheck report carries a `level: "danger"` risk — see
+    /// `rugcheck_gate.rs`.
+    RugCheckDanger {
+        reason: String,
+    },
+    /// Live RugCheck marked this mint `rugged: true`.
+    RugCheckRugged,
+    /// Live RugCheck's `score_normalised` (higher = riskier) exceeded
+    /// `rugcheck_gate::SCORE_MAX`.
+    RugCheckScoreHigh {
+        score: u16,
+    },
+    /// Live RugCheck's primary market LP locked/burned percent fell
+    /// below `rugcheck_gate::LP_LOCKED_MIN_PCT`.
+    RugCheckLpLockedLow {
+        locked_pct_bps: u16,
+    },
+    /// Live RugCheck reports this mint's metadata as still mutable.
+    RugCheckMutableMetadata,
+    /// Live RugCheck's creator wallet balance exceeded
+    /// `rugcheck_gate::CREATOR_BALANCE_MAX_PCT` of total supply.
+    RugCheckCreatorBalanceHigh {
+        pct_bps: u16,
+    },
+    /// Live RugCheck's flagged-insider holders' combined percent
+    /// exceeded `rugcheck_gate::INSIDER_HOLDINGS_MAX_PCT`.
+    RugCheckInsiderHoldingsHigh {
+        pct_bps: u16,
+    },
+    /// Live RugCheck found this many transfer-linked insider/bundler
+    /// networks — advisory count, not itself a hard skip below
+    /// `rugcheck_gate::INSIDER_NETWORKS_SKIP_AT` (a sizing decision a
+    /// caller makes, this crate only reports the count).
+    RugCheckInsiderNetworks {
+        count: u16,
+    },
+    /// This mint's own pump.fun creator wallet launched at or above
+    /// `serial_launch_gate::SerialLaunchConfig::skip_at` bonding curves
+    /// in the configured window — launch-farming, see
+    /// `serial_launch_gate.rs`.
+    SerialLauncherHigh {
+        launches_in_window: u16,
+    },
+    /// Same signal as [`RiskFlag::SerialLauncherHigh`], but only at or
+    /// above `halve_at` — advisory, same "report the count, let a
+    /// caller size" convention as `RugCheckInsiderNetworks`.
+    SerialLauncherModerate {
+        launches_in_window: u16,
+    },
+    /// This mint's creator wallet has more pump.fun bonding curves than
+    /// `serial_launch_gate::SerialLaunchConfig::max_scan` — reported
+    /// as unknown rather than fully scanned.
+    SerialLauncherUnknown,
+    /// Live DexScreener lists no X/Twitter social for this mint's
+    /// primary pair at all — see `socials_gate.rs`.
+    NoXPresence,
+    /// Live DexScreener's listed X link is a community/intent or
+    /// status link, not an account.
+    XHandleNotAnAccount,
+    /// Live DexScreener's listed X handle is a famous/brand account,
+    /// not the coin's own.
+    XHandleIsBrandAccount {
+        handle: String,
     },
 }
 
@@ -118,6 +188,13 @@ pub struct RiskCheckInput {
     pub top_holder_token_accounts: Vec<Pubkey>,
     pub honeypot: Option<HoneypotCheckInput>,
     pub metadata: Option<MetadataCheckInput>,
+    /// This mint's pump.fun creator wallet, when the caller already
+    /// knows it — used by [`serial_launch_gate`] when configured. When
+    /// `None`, a configured `rugcheck` gate's own `creator` result (its
+    /// live report's `creator` field) is used instead, so a caller
+    /// that already has the RugCheck gate on for this check gets the
+    /// serial-launch gate for free, without supplying this field.
+    pub pump_creator: Option<Pubkey>,
 }
 
 impl RiskCheckInput {
@@ -130,6 +207,7 @@ impl RiskCheckInput {
             top_holder_token_accounts: Vec::new(),
             honeypot: None,
             metadata: None,
+            pump_creator: None,
         }
     }
 }
@@ -152,6 +230,22 @@ pub struct RiskReport {
     /// isn't configured, or because CoinGecko has no listing for this
     /// mint / the lookup failed — see `ath_gate.rs`.
     pub ath: Option<ContractPriceVsAth>,
+    /// Live RugCheck report summary, when a [`DefaultRiskChecker`]
+    /// configured via [`DefaultRiskChecker::with_rugcheck_gate`] is the
+    /// one that produced this report — see `rugcheck_gate.rs`.
+    pub rugcheck: Option<RugCheckSummary>,
+    /// Live pump.fun serial-launch count for this mint's creator
+    /// wallet, when a [`DefaultRiskChecker`] configured via
+    /// [`DefaultRiskChecker::with_serial_launch_gate`] is the one that
+    /// produced this report and a creator wallet was available (from
+    /// `RiskCheckInput::pump_creator` or from this same report's own
+    /// `rugcheck` result) — see `serial_launch_gate.rs`.
+    pub serial_launch: Option<SerialLaunchSummary>,
+    /// Live DexScreener X/Twitter-presence finding, when a
+    /// [`DefaultRiskChecker`] configured via
+    /// [`DefaultRiskChecker::with_dexscreener_socials_gate`] is the one
+    /// that produced this report — see `socials_gate.rs`.
+    pub socials: Option<SocialsFinding>,
 }
 
 impl RiskReport {
@@ -171,6 +265,9 @@ impl RiskReport {
             holder_concentration: None,
             honeypot: None,
             ath: None,
+            rugcheck: None,
+            serial_launch: None,
+            socials: None,
         }
     }
 }
@@ -212,6 +309,19 @@ pub struct DefaultRiskChecker {
     /// configured by [`Self::new`]/[`Self::with_store`]; see
     /// [`Self::with_gecko_ath_gate`].
     gecko: Option<Arc<gecko_analytics::GeckoClient>>,
+    /// Live RugCheck gate (`rugcheck_gate.rs`) — opt-in, same reasoning
+    /// as `gecko` above. See [`Self::with_rugcheck_gate`].
+    rugcheck: Option<Arc<RugCheckClient>>,
+    /// Live pump.fun serial-launch gate (`serial_launch_gate.rs`) —
+    /// opt-in; needs an `rpc::ProgramAccountFetcher`, which is a
+    /// superset of the plain `rpc::AccountFetcher` this struct's own
+    /// `check` method already takes, so it is held here rather than
+    /// threaded through that method's signature. See
+    /// [`Self::with_serial_launch_gate`].
+    serial_launch: Option<(Arc<dyn rpc::ProgramAccountFetcher>, SerialLaunchConfig)>,
+    /// Live DexScreener X/Twitter-presence gate (`socials_gate.rs`) —
+    /// opt-in. See [`Self::with_dexscreener_socials_gate`].
+    socials: Option<Arc<DexScreenerSocialsClient>>,
 }
 
 /// `storage::Store` is a plain trait object with no `Debug` bound of its
@@ -223,6 +333,12 @@ impl std::fmt::Debug for DefaultRiskChecker {
             .field("cache", &self.cache)
             .field("store_configured", &self.store.is_some())
             .field("gecko_ath_gate_configured", &self.gecko.is_some())
+            .field("rugcheck_gate_configured", &self.rugcheck.is_some())
+            .field(
+                "serial_launch_gate_configured",
+                &self.serial_launch.is_some(),
+            )
+            .field("socials_gate_configured", &self.socials.is_some())
             .finish()
     }
 }
@@ -243,6 +359,9 @@ impl DefaultRiskChecker {
             cache: RiskCache::default(),
             store: Some(store),
             gecko: None,
+            rugcheck: None,
+            serial_launch: None,
+            socials: None,
         }
     }
 
@@ -264,6 +383,55 @@ impl DefaultRiskChecker {
     /// `gecko_analytics` dependency just to construct one.
     pub fn with_gecko_ath_gate_from_env(self) -> Self {
         self.with_gecko_ath_gate(Arc::new(gecko_analytics::GeckoClient::new()))
+    }
+
+    /// Turns on the live RugCheck gate (`rugcheck_gate.rs`) for every
+    /// check this instance runs from now on. A lookup failure never
+    /// fails the whole check (see `rugcheck_gate::check`'s own doc
+    /// comment).
+    pub fn with_rugcheck_gate(mut self, client: Arc<RugCheckClient>) -> Self {
+        self.rugcheck = Some(client);
+        self
+    }
+
+    /// Same as [`Self::with_rugcheck_gate`], but builds the
+    /// [`RugCheckClient`] itself — RugCheck's report endpoint is
+    /// genuinely keyless, so this never reads any environment variable,
+    /// it only exists for symmetry with [`Self::with_gecko_ath_gate_from_env`].
+    pub fn with_rugcheck_gate_from_env(self) -> Self {
+        self.with_rugcheck_gate(Arc::new(RugCheckClient::new()))
+    }
+
+    /// Turns on the live pump.fun serial-launch gate
+    /// (`serial_launch_gate.rs`) for every check this instance runs
+    /// from now on, using `fetcher` for the `getProgramAccounts`/
+    /// `getSignaturesForAddress` calls it needs (almost always the
+    /// same `rpc::Pool` already passed as this checker's own `fetcher`/
+    /// `simulator` arguments — `rpc::Pool` implements
+    /// `rpc::ProgramAccountFetcher` too). Only runs when a creator
+    /// wallet is available — see `RiskCheckInput::pump_creator`'s own
+    /// doc comment for where that comes from.
+    pub fn with_serial_launch_gate(
+        mut self,
+        fetcher: Arc<dyn rpc::ProgramAccountFetcher>,
+        config: SerialLaunchConfig,
+    ) -> Self {
+        self.serial_launch = Some((fetcher, config));
+        self
+    }
+
+    /// Turns on the live DexScreener X/Twitter-presence gate
+    /// (`socials_gate.rs`) for every check this instance runs from now
+    /// on. A lookup failure never fails the whole check.
+    pub fn with_dexscreener_socials_gate(mut self, client: Arc<DexScreenerSocialsClient>) -> Self {
+        self.socials = Some(client);
+        self
+    }
+
+    /// Same as [`Self::with_dexscreener_socials_gate`], but builds the
+    /// [`DexScreenerSocialsClient`] itself.
+    pub fn with_dexscreener_socials_gate_from_env(self) -> Self {
+        self.with_dexscreener_socials_gate(Arc::new(DexScreenerSocialsClient::new()))
     }
 
     /// Entries currently held in this checker's cache — exposed for
@@ -326,6 +494,43 @@ impl RiskChecker for DefaultRiskChecker {
             }
             None => None,
         };
+        let rugcheck = match &self.rugcheck {
+            Some(rugcheck) => {
+                let (summary, rugcheck_flags) =
+                    rugcheck_gate::check(rugcheck, &input.mint_account.to_string()).await;
+                flags.extend(rugcheck_flags);
+                summary
+            }
+            None => None,
+        };
+        // The serial-launch gate needs a creator wallet: an explicit
+        // `input.pump_creator`, or — when a `rugcheck` gate just ran
+        // above and resolved one — that same report's own `creator`,
+        // so a caller with both gates on gets this one for free.
+        let creator_for_serial_launch = input.pump_creator.or_else(|| {
+            rugcheck
+                .as_ref()
+                .and_then(|r| r.creator.as_deref())
+                .and_then(|c| c.parse::<Pubkey>().ok())
+        });
+        let serial_launch = match (&self.serial_launch, creator_for_serial_launch) {
+            (Some((fetcher, config)), Some(creator)) => {
+                let (summary, serial_flags) =
+                    serial_launch_gate::check(fetcher.as_ref(), &creator, config).await;
+                flags.extend(serial_flags);
+                summary
+            }
+            _ => None,
+        };
+        let socials = match &self.socials {
+            Some(socials) => {
+                let (finding, socials_flags) =
+                    socials_gate::check(socials, &input.mint_account.to_string()).await;
+                flags.extend(socials_flags);
+                finding
+            }
+            None => None,
+        };
 
         let (score, explanation) = score::composite(&flags);
         let report = RiskReport {
@@ -339,6 +544,9 @@ impl RiskChecker for DefaultRiskChecker {
             holder_concentration,
             honeypot: honeypot_verdict,
             ath,
+            rugcheck,
+            serial_launch,
+            socials,
         };
 
         if let Some(store) = &self.store {
