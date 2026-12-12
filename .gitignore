@@ -1,5 +1,15 @@
 /target
+# Nested standalone-workspace crates (programs/dev-pool,
+# programs/dev-pool-tests — see their own Cargo.toml doc comments for
+# why they are not members of the root workspace) each have their own
+# `target/` that the root `/target` rule above does not reach.
+programs/*/target/
 Cargo.lock.bak
+# Anchor program keypairs: real private key material (the on-chain
+# program's own upgrade authority), never committed even for a devnet
+# program. Re-derive/redeploy needs the owner's own copy.
+programs/*/keys/
+programs/*/target/deploy/*-keypair.json
 .env
 *.key
 *.pem

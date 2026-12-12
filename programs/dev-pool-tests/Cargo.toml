@@ -1,0 +1,27 @@
+# Standalone Cargo workspace (own [workspace] table below), deliberately
+# NOT a member of ../../Cargo.toml (the shared root client workspace):
+# litesvm's own fine-grained solana-* pins (held tight around 2.2.x for
+# internal cross-crate compatibility) force the *whole* shared
+# workspace's Cargo.lock down to a solana-keypair version that breaks
+# `crates/keystore` — confirmed by hand. Depends on `devpool_client`
+# purely via a path dependency, which is allowed to cross a workspace
+# boundary; this crate gets its own, separate Cargo.lock.
+[workspace]
+
+[package]
+name = "dev-pool-tests"
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+description = "Real LiteSVM integration tests for programs/dev-pool, run against the actual compiled on-chain program bytes (target/deploy/dev_pool.so)."
+
+[dependencies]
+devpool_client = { path = "../../crates/devpool_client" }
+litesvm = "0.6"
+solana-sdk = "2"
+spl-token = "7"
+
+[lib]
+name = "dev_pool_tests"
+path = "src/lib.rs"

@@ -48,6 +48,8 @@ members = [
     "crates/exit_policy",
     "crates/executor",
     "crates/shadow",
+    "crates/devpool_client",
+    "crates/verified",
     "apps/dashboard",
 ]
 

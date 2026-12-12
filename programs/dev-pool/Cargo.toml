@@ -1,0 +1,67 @@
+# Standalone Cargo workspace (own [workspace] table below), deliberately
+# NOT a member of the root ../../Cargo.toml client workspace: anchor-lang
+# pins its own solana-program version lineage, which would collide with
+# the plain solana-sdk 2.x the rest of this repo's 47 client crates build
+# against (see crates/decode/Cargo.toml's own documented reason for
+# keeping anchor-lang out of the client side). An empty [workspace] table
+# here stops Cargo's upward workspace search at this directory, so
+# `cargo build`/`anchor build` run from inside `programs/dev-pool` never
+# touch or get touched by the root workspace's Cargo.lock.
+[workspace]
+
+[package]
+name = "dev-pool"
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+description = "Anti-rug Dev Pool: buy-fee vault PDA with vested payout to the dev and forfeit-to-holders on dump. No admin key can ever drain it (MEME-DEVPOOL, plans/memetrader.md item 8)."
+
+[lib]
+name = "dev_pool"
+crate-type = ["cdylib", "lib"]
+
+[features]
+no-entrypoint = []
+cpi = ["no-entrypoint"]
+default = []
+
+[dependencies]
+anchor-lang = "0.31"
+anchor-spl = { version = "0.31", features = ["token", "token_2022"] }
+# Pinned down from the resolver's own "highest compatible" pick
+# (solana-zk-sdk 2.3.13, pulled in transitively via spl-token-2022's
+# confidential-transfer support): that version's own curve25519-dalek ->
+# zeroize chain requires Cargo's `edition2024`, which the SBF toolchain's
+# bundled cargo (1.79, from platform-tools, independent of the host
+# rustc/cargo) cannot parse the manifest for. Pinning to the same 2.2.x
+# line every other solana-* crate in this lock already resolves to keeps
+# the whole graph on an edition2021-era zeroize and lets `cargo
+# build-sbf` succeed.
+solana-zk-sdk = "=2.2.4"
+# zeroize 1.9.x itself moved to `edition2024` (not just zeroize_derive);
+# 1.8.2 is the newest edition2021 release, still within curve25519-dalek
+# 4.1.3's own `^1` requirement.
+zeroize = "=1.8.2"
+zeroize_derive = "=1.4.2"
+digest = "=0.10.7"
+blake3 = "=1.5.5"
+
+# Deliberately NO [dev-dependencies] here. litesvm's own dependency chain
+# (merlin/curve25519-dalek/zeroize_derive) pulls a crate version that
+# requires Cargo's `edition2024`, which the Solana SBF toolchain's bundled
+# cargo (1.79, shipped with platform-tools, independent of the host
+# rustc/cargo version) cannot even parse the manifest for — `cargo
+# build-sbf` resolves this standalone workspace's FULL Cargo.lock
+# (dev-dependencies included) before narrowing to the lib target, so one
+# dev-only, host-only crate in the lockfile is enough to break the SBF
+# build. The real litesvm integration tests (incl. forfeit-on-dump) live
+# in `crates/devpool_client` instead — a normal root-workspace client
+# crate, built only with the host toolchain, that loads this program's
+# compiled `target/deploy/dev_pool.so` and deploys it into an in-process
+# LiteSVM. See that crate's `tests/forfeit_on_dump.rs`.
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1

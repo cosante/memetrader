@@ -1,0 +1,48 @@
+[package]
+name = "verified"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "MEME-VERIFIED: Superteam wins + GitHub proof + past-mint rug record + dev-pool status -> VerifiedBuilder score, with a prepared-unsigned Solana Attestation Service (SAS) tx. See plans/memetrader.md item 1 (Parabolic Verified)."
+
+[dependencies]
+anyhow = "1"
+devpool_client = { path = "../devpool_client" }
+# Reused, not duplicated: `rugcheck_gate`/`serial_launch_gate` are the
+# same live RugCheck + on-chain pump.fun creator-activity gates
+# `crates/risk/src/bin/safety_gates_check.rs` already proved live
+# (HACK-7 continued, 2026-12-09) — this crate calls the identical
+# functions against a builder's own wallet instead of duplicating an
+# HTTP client or the memcmp program-account scan.
+risk = { path = "../risk" }
+rpc = { path = "../rpc" }
+
+solana-sdk = "2"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+clap = { version = "4", features = ["derive"] }
+base64 = "0.22"
+# Minimal HTML scrape of a public Superteam Earn profile page
+# (`superteam.rs`) — there is no documented public JSON API for
+# profile win counts, so this pulls the handful of fields it needs
+# (`totalWinnings`, `wins`, `github`) straight out of the page's
+# embedded Next.js RSC payload via a few small, specific patterns, the
+# same "cheap to apply directly" convention `crates/decode`'s own doc
+# comment describes, not a general-purpose HTML parser.
+regex = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[[bin]]
+name = "verified-cli"
+path = "src/bin/verified_cli.rs"
+
+[lib]
+name = "verified"
+path = "src/lib.rs"

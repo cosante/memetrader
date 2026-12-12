@@ -1,0 +1,40 @@
+[package]
+name = "devpool_client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Off-chain client for the anti-rug Dev Pool Anchor program (programs/dev-pool): PDA derivation, raw instruction builders, and account decoders. Deliberately does NOT depend on anchor-lang/anchor-spl (see programs/dev-pool/Cargo.toml's own doc comment on why anchor-lang is kept off the client side in this workspace, same precedent as crates/decode) — instruction discriminators use the documented Anchor sighash convention directly, cross-checked against the real `sha256` bytes in tests, the same pattern crates/ix/src/pump_buy.rs already uses for an external Anchor program."
+
+[dependencies]
+thiserror = "2"
+solana-sdk = "2"
+
+[dev-dependencies]
+sha2 = "0.10"
+# `examples/devnet_smoke.rs` only: a real, live smoke test against the
+# actual devnet-deployed program (plain JSON-RPC via `reqwest`, same
+# convention `crates/rpc`/`crates/gecko_analytics` already use —
+# deliberately not the heavier `solana-client` crate, same reasoning
+# `crates/decode`'s own doc comment gives for avoiding anchor-lang).
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+serde_json = "1"
+base64 = "0.22"
+bincode = "1"
+# NOT litesvm/spl-token here: litesvm's own fine-grained solana-*
+# pins (all held tight around the 2.2.x line for cross-crate
+# compatibility within litesvm itself) force the *entire* 50-crate
+# root workspace's shared Cargo.lock down to solana-keypair 2.2.1,
+# which breaks `crates/keystore` (needs a `Keypair: TryFrom<&[u8]>`
+# impl only present from 2.2.3 on) — confirmed by hand (`cargo check
+# -p keystore` fails on exactly that trait bound once litesvm is a
+# dev-dependency anywhere in this shared workspace). The real LiteSVM
+# forfeit-on-dump test instead lives in its own standalone workspace,
+# `programs/dev-pool-tests/` (same isolation trick `programs/dev-pool`
+# itself uses for anchor-lang), depending on this crate only via a
+# plain path dependency.
+
+[lib]
+name = "devpool_client"
+path = "src/lib.rs"
