@@ -45,9 +45,7 @@ impl PostAccount {
 /// products (memetrader,
 /// paid groups, ...)") and this session's own ANONYMITY RULE. Matched
 /// case-insensitively as a substring by `linter::scan_products`.
-pub const OTHER_PRODUCT_NAMES: &[&str] = &[
-    "memetrader",
-];
+pub const OTHER_PRODUCT_NAMES: &[&str] = &["memetrader"];
 
 #[cfg(test)]
 mod tests {
