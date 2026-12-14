@@ -47,7 +47,10 @@ pub use meteora::{
 pub use pump::{
     decode_instruction as decode_pump_instruction, PumpCurve, PumpGlobalConfig, PumpInstruction,
 };
-pub use pump_events::{PumpCompleteEvent, PumpCreateEvent, PumpTradeEvent};
+pub use pump_events::{
+    PumpCompleteEvent, PumpCreateEvent, PumpTradeEvent,
+    TRADE_EVENT_DISCRIMINATOR as PUMP_TRADE_EVENT_DISCRIMINATOR,
+};
 pub use pumpswap::PumpSwapPool;
 pub use raydium::{AmmV4Config, AmmV4Pool, CpmmPool, LaunchpadPool, RaydiumPool, VestingSchedule};
 pub use token::{decode_legacy_mint, decode_token2022_mint, MintSummary, TokenExtensionSummary};

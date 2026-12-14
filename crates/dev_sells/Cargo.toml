@@ -1,0 +1,29 @@
+[package]
+name = "dev_sells"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Did this wallet sell this mint? Reads real getTransaction JSON (from files or a read-only RPC) and finds the wallet's pump.fun and Raydium CP-Swap trades of the mint; can append each sell to the alerts inbox. Never signs or sends."
+
+[dependencies]
+decode = { path = "../decode" }
+solana-sdk = "2"
+bs58 = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+base64 = "0.22"
+tempfile = "3"
+sha2 = "0.10"
+alerts = { path = "../alerts" }
+
+[[bin]]
+name = "memetrader-dev-sells"
+path = "src/bin/memetrader-dev-sells.rs"
