@@ -1,0 +1,21 @@
+[package]
+name = "safety_audit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Weekly owner safety re-check (REC-69 / MEME-1): kill switch, AUTO marker, caps vs observed activity, gate liveness. Read-only."
+
+[dependencies]
+types = { path = "../types" }
+policy = { path = "../policy" }
+kill = { path = "../kill" }
+storage = { path = "../storage" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }

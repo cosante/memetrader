@@ -119,3 +119,15 @@ Workspace dependencies beyond FP-36's named list
 `papertrade`, `evalkit`, `alpha`, `walkfwd`, `promote` — needed
 directly by the `paper`/`report`/`research` subcommands' own real
 logic, not routed through `mcp_server` alone.
+
+## Weekly safety re-check
+
+```
+cargo run -p cli -- --human audit --bot-dir ~/.padre-bot --sol-usd 130
+```
+
+Read-only. Checks the kill switch, the `AUTO`/`KILL` markers, open positions
+and daily loss against the policy caps, AUTO buys per UTC day, and that the
+`SKIP-*` gates are still rejecting candidates. Writes
+`data/audits/<date>-safety-audit.{md,json}` and exits 2 on a violation. See
+`crates/safety_audit/README.md`.

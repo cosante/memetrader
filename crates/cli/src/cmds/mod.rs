@@ -4,6 +4,7 @@
 //! parse yet, the *only* caller today) — this crate never re-derives
 //! a tool's logic, only its own argv shape.
 
+pub mod audit;
 pub mod paper;
 pub mod report;
 pub mod research;
@@ -27,4 +28,8 @@ pub enum Command {
     /// engine end to end in paper mode against replayed/recorded tick
     /// data. See `cmds::paper` and `README.md`.
     Paper(paper::PaperArgs),
+    /// Weekly owner safety re-check (REC-69): kill switch, AUTO marker,
+    /// caps against observed activity, gate liveness. Read-only; exits 2
+    /// on any violation.
+    Audit(audit::AuditArgs),
 }

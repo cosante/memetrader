@@ -1,0 +1,14 @@
+[Unit]
+Description=memetrader weekly safety re-check (REC-69): kill switch, caps vs activity, gates. Read-only.
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/memetrader
+# Exits 2 on a violation, so `systemctl status` shows the unit failed.
+ExecStart=/opt/memetrader/bin/memetrader --human audit
+Environment=MEMETRADER_DB_PATH=/opt/memetrader/data/memetrader.redb
+Environment=MEMETRADER_POLICY_PATH=/opt/memetrader/POLICY.toml
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/memetrader/data

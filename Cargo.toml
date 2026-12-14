@@ -55,6 +55,7 @@ members = [
     "crates/devpool_keeper",
     "crates/parabolic_index",
     "crates/parabolic_alerts",
+    "crates/safety_audit",
     "apps/dashboard",
 ]
 

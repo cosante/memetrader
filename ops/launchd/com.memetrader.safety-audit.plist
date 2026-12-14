@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  com.memetrader.safety-audit: the weekly AUTO-mode safety re-check
+  (Linear REC-69, card MEME-1) on this Mac, every Monday 09:00 local.
+  Runs `memetrader audit` against the engine store and the legacy bot
+  directory (~/.padre-bot). Read-only: it never trades, signs, trips
+  or clears the kill switch. It writes
+  data/audits/<date>-safety-audit.{md,json} and exits 2 on a violation,
+  which launchd records as the job's last exit status.
+
+  Install (same __REPO_ROOT__/__HOME__ substitution as
+  com.memetrader.shadow.plist):
+    sed -e "s#__REPO_ROOT__#$(pwd)#g" -e "s#__HOME__#$HOME#g" \
+      ops/launchd/com.memetrader.safety-audit.plist > ~/Library/LaunchAgents/com.memetrader.safety-audit.plist
+    launchctl load ~/Library/LaunchAgents/com.memetrader.safety-audit.plist
+  Run once now:
+    launchctl start com.memetrader.safety-audit
+  Last result:
+    launchctl list | grep com.memetrader.safety-audit   (2nd column = last exit code)
+    ls -t __REPO_ROOT__/data/audits | head -2
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.memetrader.safety-audit</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REPO_ROOT__/target/release/memetrader</string>
+    <string>--human</string>
+    <string>audit</string>
+    <string>--bot-dir</string>
+    <string>__HOME__/.padre-bot</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__REPO_ROOT__</string>
+
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>1</integer>
+    <key>Hour</key>
+    <integer>9</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/memetrader-safety-audit.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/memetrader-safety-audit.err.log</string>
+</dict>
+</plist>
