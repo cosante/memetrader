@@ -139,3 +139,9 @@ ul.public-lines {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* Alerts page (MEM-15) */
+table.alerts td { vertical-align: top; }
+tr.sev-critical td:nth-child(2) { color: #b00020; font-weight: 600; }
+tr.sev-warning td:nth-child(2) { color: #a15c00; }
+.badge { font-size: 0.75em; padding: 0 0.4em; border: 1px solid currentColor; border-radius: 0.6em; }

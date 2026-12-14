@@ -3,6 +3,7 @@
 //! here ever registers anything but a `GET` handler — see
 //! `tests/read_only.rs`.
 
+pub mod alerts;
 pub mod alpha;
 pub mod audit;
 pub mod ledger;
@@ -53,6 +54,7 @@ fn nav_links() -> String {
         ("/", "Overview"),
         ("/positions", "Positions"),
         ("/strategies", "Strategies"),
+        ("/alerts", "Alerts"),
         ("/alpha", "Alpha"),
         ("/ledger", "Ledger"),
         ("/audit", "Audit"),
@@ -82,6 +84,7 @@ mod tests {
             "/",
             "/positions",
             "/strategies",
+            "/alerts",
             "/alpha",
             "/ledger",
             "/audit",

@@ -149,6 +149,26 @@ impl ApiClient {
         ))
         .await
     }
+
+    /// `GET /v1/alerts?since=...&limit=...` (`crates/api/src/routes.rs`
+    /// deviation 6): the MEM-15 merged alerts feed, owner view.
+    pub async fn alerts(
+        &self,
+        since: DateTime<Utc>,
+        limit: usize,
+    ) -> Result<alerts::AlertBatch, DashboardError> {
+        #[derive(serde::Deserialize)]
+        struct Envelope {
+            state: alerts::AlertBatch,
+        }
+        let env: Envelope = self
+            .get_json(&format!(
+                "/v1/alerts?since={}&limit={limit}",
+                encode_timestamp(since)
+            ))
+            .await?;
+        Ok(env.state)
+    }
 }
 
 /// `axum`'s `Query<DateTime<Utc>>` extractor (used by every `since`

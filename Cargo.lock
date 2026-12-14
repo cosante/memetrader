@@ -1436,6 +1436,7 @@ dependencies = [
 name = "dashboard"
 version = "0.1.0"
 dependencies = [
+ "alerts",
  "alpha",
  "axum",
  "chrono",

@@ -23,6 +23,7 @@ const KNOWN_PATHS: &[&str] = &[
     "/",
     "/positions",
     "/strategies",
+    "/alerts",
     "/alpha",
     "/ledger",
     "/audit",

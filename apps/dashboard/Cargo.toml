@@ -32,6 +32,8 @@ portfolio = { path = "../../crates/portfolio" }
 # keeps the kill banner visible even when `memetrader-api` itself is
 # down.
 kill = { path = "../../crates/kill" }
+# MEM-15 alerts page: types only, read through the API route.
+alerts = { path = "../../crates/alerts" }
 # For `pages::audit`'s "redacted" tail: runs every report row's
 # `summary` text through `logredact::PatternSet::builtin()` before it
 # ever reaches HTML, same built-in pattern scrub every binary's log

@@ -268,7 +268,7 @@ impl AlertQuery {
 
 /// The merged result, with per-source errors kept beside it: one broken
 /// source never hides the others, and is never silently dropped.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AlertBatch {
     pub generated_at: DateTime<Utc>,
     pub alerts: Vec<Alert>,

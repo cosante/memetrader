@@ -48,6 +48,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/", get(pages::overview::show))
         .route("/positions", get(pages::positions::show))
         .route("/strategies", get(pages::strategies::show))
+        .route("/alerts", get(pages::alerts::show))
         .route("/alpha", get(pages::alpha::show))
         .route("/ledger", get(pages::ledger::show))
         .route("/audit", get(pages::audit::show))
