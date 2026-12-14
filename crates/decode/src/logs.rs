@@ -32,6 +32,66 @@ pub fn find_by_discriminator(logs: &[String], discriminator: [u8; 8]) -> Option<
         .find(|payload| payload.len() >= 8 && payload[..8] == discriminator)
 }
 
+/// One `Program data:` payload, attributed to the program whose
+/// invocation was on top of the log's call stack when it was logged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProgramData {
+    pub program_id: String,
+    pub payload: Vec<u8>,
+}
+
+/// Like [`program_data_payloads`], but keeps which program emitted each
+/// payload, by following the runtime's own `Program <id> invoke [n]` /
+/// `Program <id> success` / `Program <id> failed: ...` lines.
+///
+/// This matters because Anchor event discriminators are
+/// `sha256("event:<Name>")[..8]` with no program in the hash: every
+/// Anchor program that names an event `SwapEvent` (Raydium CP-Swap,
+/// Raydium CLMM and many others) logs the same eight leading bytes. A
+/// decoder that keys on the discriminator alone can read one program's
+/// event with another's layout. Payloads logged with no open invocation
+/// (truncated logs) are dropped, not guessed.
+pub fn program_data_by_program(logs: &[String]) -> Vec<ProgramData> {
+    program_data_with_frames(logs)
+        .into_iter()
+        .filter_map(|(program_id, payload)| {
+            program_id.map(|program_id| ProgramData {
+                program_id,
+                payload,
+            })
+        })
+        .collect()
+}
+
+/// Every decodable `Program data:` payload, in order, with the program
+/// whose invocation was open when it was logged, or `None` when the log
+/// carries no `invoke` lines around it (hand-built or truncated logs).
+pub(crate) fn program_data_with_frames(logs: &[String]) -> Vec<(Option<String>, Vec<u8>)> {
+    let mut stack: Vec<&str> = Vec::new();
+    let mut out = Vec::new();
+    for line in logs {
+        if let Some(b64) = line.strip_prefix(PROGRAM_DATA_PREFIX) {
+            if let Ok(payload) = base64::engine::general_purpose::STANDARD.decode(b64) {
+                out.push((stack.last().map(|id| (*id).to_string()), payload));
+            }
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("Program ") else {
+            continue;
+        };
+        let mut parts = rest.splitn(2, ' ');
+        let (Some(id), Some(tail)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        if tail.starts_with("invoke [") {
+            stack.push(id);
+        } else if (tail == "success" || tail.starts_with("failed")) && stack.last() == Some(&id) {
+            stack.pop();
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,5 +147,27 @@ mod tests {
     fn a_payload_shorter_than_the_discriminator_never_matches() {
         let logs = vec![format!("Program data: {}", b64(&[1, 2]))];
         assert!(find_by_discriminator(&logs, [1, 2, 0, 0, 0, 0, 0, 0]).is_none());
+    }
+
+    #[test]
+    fn program_data_is_attributed_to_the_innermost_open_invocation() {
+        let logs: Vec<String> = [
+            "Program Outer111 invoke [1]".to_string(),
+            format!("Program data: {}", b64(&[1; 9])),
+            "Program Inner222 invoke [2]".to_string(),
+            format!("Program data: {}", b64(&[2; 9])),
+            "Program Inner222 consumed 100 of 200 compute units".to_string(),
+            "Program Inner222 success".to_string(),
+            format!("Program data: {}", b64(&[3; 9])),
+            "Program Outer111 success".to_string(),
+            format!("Program data: {}", b64(&[4; 9])),
+        ]
+        .into();
+        let got = program_data_by_program(&logs);
+        let ids: Vec<(&str, u8)> = got
+            .iter()
+            .map(|d| (d.program_id.as_str(), d.payload[0]))
+            .collect();
+        assert_eq!(ids, vec![("Outer111", 1), ("Inner222", 2), ("Outer111", 3)]);
     }
 }

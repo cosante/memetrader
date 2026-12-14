@@ -73,3 +73,24 @@ version. The general recipe this crate's own layouts were pulled with:
 verified byte offset, with plausible placeholder values chosen by this
 crate's own test-fixture generator. `tests/pump_fixtures.rs` asserts the
 exact field values each one should decode to.
+
+## Raydium CP-Swap swaps (`cp_swap.rs`)
+
+Decodes CP-Swap's `swap_base_input` / `swap_base_output` instructions,
+their 13 `Swap` accounts, and the `SwapEvent` it `emit!`s, then joins
+them into `CpSwapTrade` (`trader`, `pool`, `input_mint`, `output_mint`,
+amounts) with `is_sell_of(wallet, mint)` / `is_buy_of`. Source:
+`raydium-io/raydium-cp-swap` (Apache-2.0) at commit
+`3d69122790e97cd6aff24e8ba95940793773f58c`, files named in the module
+doc. Discriminators are re-derived in `tests/cp_swap_fixtures.rs`.
+
+`SwapEvent` is read only from CP-Swap's own log frames
+(`logs::program_data_by_program`): Anchor's event discriminator has no
+program in its hash, so Raydium CLMM's `SwapEvent` (and any other
+program's) carries the same eight leading bytes.
+
+**Not yet checked against a real mainnet transaction**: the test
+fixtures are built from the upstream source, because the cloud machine
+this was written on cannot reach a Solana RPC. Before relying on it for
+a badge or claim check, decode one real CP-Swap swap from your own RPC
+and compare with an explorer.

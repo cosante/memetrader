@@ -17,11 +17,13 @@
 
 #![forbid(unsafe_code)]
 
+mod cp_swap;
 mod error;
 pub mod fixtures;
 pub mod ids;
 mod jupiter;
 mod logs;
+pub use logs::{program_data_by_program, ProgramData};
 mod meteora;
 mod pump;
 mod pump_events;
@@ -29,6 +31,13 @@ mod pumpswap;
 mod raydium;
 mod token;
 
+pub use cp_swap::{
+    program_id as cp_swap_program_id, trades_from_tx as cp_swap_trades_from_tx, CpSwapAccounts,
+    CpSwapEvent, CpSwapEventExtension, CpSwapInstruction, CpSwapIx, CpSwapTrade,
+    SWAP_BASE_INPUT_IX_DISCRIMINATOR as CP_SWAP_BASE_INPUT_IX_DISCRIMINATOR,
+    SWAP_BASE_OUTPUT_IX_DISCRIMINATOR as CP_SWAP_BASE_OUTPUT_IX_DISCRIMINATOR,
+    SWAP_EVENT_DISCRIMINATOR as CP_SWAP_EVENT_DISCRIMINATOR,
+};
 pub use error::{DecodeError, DecodeResult};
 pub use jupiter::JupiterSwapEvent;
 pub use meteora::{

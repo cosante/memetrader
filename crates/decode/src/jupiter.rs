@@ -27,7 +27,8 @@
 use solana_sdk::pubkey::Pubkey;
 
 use crate::error::{DecodeError, DecodeResult};
-use crate::logs::find_by_discriminator;
+use crate::ids::JUPITER_V6;
+use crate::logs::program_data_with_frames;
 use crate::ByteCursor;
 
 /// `sha256(b"event:SwapEvent")[..8]` — see this module's doc comment for
@@ -66,33 +67,24 @@ impl JupiterSwapEvent {
 
     /// Decodes every `SwapEvent` found in `logs`, in log order — a route
     /// with N hops self-logs N of these.
+    ///
+    /// `sha256("event:SwapEvent")` has no program in it, so Raydium
+    /// CP-Swap and CLMM (which a Jupiter route often calls into) log
+    /// payloads with this exact discriminator and a different layout.
+    /// A payload logged inside another program's invocation frame is
+    /// therefore skipped; one inside Jupiter's own frame, or with no
+    /// frame information at all, is decoded as before. A payload that
+    /// fails to decode is skipped rather than ending the scan.
     pub fn find_all_in_logs(logs: &[String]) -> Vec<Self> {
-        let mut out = Vec::new();
-        let mut rest = logs;
-        while let Some(payload) = find_by_discriminator(rest, SWAP_EVENT_DISCRIMINATOR) {
-            match Self::decode(&payload) {
-                Ok(event) => out.push(event),
-                Err(_) => break,
-            }
-            // Advance past the log line we just consumed so a second hop's
-            // event, if any, is still found on the next loop iteration.
-            let consumed_lines = rest
-                .iter()
-                .position(|line| {
-                    line.strip_prefix("Program data: ")
-                        .and_then(|b64| {
-                            use base64::Engine;
-                            base64::engine::general_purpose::STANDARD.decode(b64).ok()
-                        })
-                        .is_some_and(|bytes| {
-                            bytes.len() >= 8 && bytes[..8] == SWAP_EVENT_DISCRIMINATOR
-                        })
-                })
-                .map(|i| i + 1)
-                .unwrap_or(rest.len());
-            rest = &rest[consumed_lines..];
-        }
-        out
+        program_data_with_frames(logs)
+            .into_iter()
+            .filter(|(program_id, payload)| {
+                program_id.as_deref().is_none_or(|id| id == JUPITER_V6)
+                    && payload.len() >= 8
+                    && payload[..8] == SWAP_EVENT_DISCRIMINATOR
+            })
+            .filter_map(|(_, payload)| Self::decode(&payload).ok())
+            .collect()
     }
 }
 
@@ -155,5 +147,26 @@ mod tests {
     fn a_mismatched_discriminator_is_a_typed_error() {
         let bytes = [0u8; 80];
         assert!(JupiterSwapEvent::decode(&bytes).is_err());
+    }
+
+    #[test]
+    fn a_same_named_event_from_another_program_is_not_read_as_jupiters() {
+        let enc = |b: Vec<u8>| {
+            format!(
+                "Program data: {}",
+                base64::engine::general_purpose::STANDARD.encode(b)
+            )
+        };
+        let logs = vec![
+            format!("Program {JUPITER_V6} invoke [1]"),
+            "Program CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C invoke [2]".to_string(),
+            enc(event_payload(999)),
+            "Program CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C success".to_string(),
+            enc(event_payload(100)),
+            format!("Program {JUPITER_V6} success"),
+        ];
+        let events = JupiterSwapEvent::find_all_in_logs(&logs);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].output_amount, 100);
     }
 }
