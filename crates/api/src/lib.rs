@@ -262,4 +262,52 @@ mod tests {
         assert_eq!(body["ok"], serde_json::json!(true));
         assert!(body["state"]["attribution"].as_array().unwrap().is_empty());
     }
+
+    /// MEM-15 `/v1/alerts` (routes.rs deviation 6): token-gated, answers
+    /// with the merged batch, and refuses a bad parameter with 400.
+    #[tokio::test]
+    async fn alerts_route_is_gated_and_validates() {
+        let (_dir, state) = test_state("right-token");
+        let router = build_router(state);
+        let call = |uri: &str, auth: bool| {
+            let mut b = Request::builder().uri(uri.to_string());
+            if auth {
+                b = b.header(header::AUTHORIZATION, "Bearer right-token");
+            }
+            router.clone().oneshot(b.body(Body::empty()).unwrap())
+        };
+        assert_eq!(
+            call("/v1/alerts", false).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let ok = call("/v1/alerts?since=2020-01-01T00%3A00%3A00Z", true)
+            .await
+            .unwrap();
+        assert_eq!(ok.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(ok.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["ok"], serde_json::json!(true));
+        assert!(body["state"]["alerts"].is_array());
+        let atom = call("/v1/alerts?format=atom&audience=public", true)
+            .await
+            .unwrap();
+        assert_eq!(atom.status(), StatusCode::OK);
+        assert!(atom.headers()[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("application/atom+xml"));
+        assert_eq!(
+            call("/v1/alerts?min_severity=loud", true)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            call("/v1/alerts?format=rss", true).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
 }

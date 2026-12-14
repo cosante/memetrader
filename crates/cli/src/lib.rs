@@ -102,6 +102,7 @@ pub fn dispatch(command: cmds::Command, server: &mcp_server::McpServer) -> serde
         cmds::Command::Report(cmd) => cmds::report::run(cmd, server),
         cmds::Command::Paper(args) => cmds::paper::run(args, server),
         cmds::Command::Audit(args) => cmds::audit::run(args, server),
+        cmds::Command::Alerts(args) => cmds::alerts::run(args, server),
     }
 }
 
@@ -130,6 +131,19 @@ mod tests {
             vec!["memetrader", "report", "path"],
             vec!["memetrader", "paper"],
             vec!["memetrader", "audit", "--no-write"],
+            vec!["memetrader", "alerts"],
+            vec![
+                "memetrader",
+                "alerts",
+                "--audience",
+                "public",
+                "--min-severity",
+                "critical",
+                "--category",
+                "gate_verdict,launch",
+                "--format",
+                "atom",
+            ],
             vec![
                 "memetrader",
                 "audit",

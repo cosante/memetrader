@@ -4,6 +4,7 @@
 //! parse yet, the *only* caller today) — this crate never re-derives
 //! a tool's logic, only its own argv shape.
 
+pub mod alerts;
 pub mod audit;
 pub mod paper;
 pub mod report;
@@ -32,4 +33,7 @@ pub enum Command {
     /// caps against observed activity, gate liveness. Read-only; exits 2
     /// on any violation.
     Audit(audit::AuditArgs),
+    /// MEM-15: the merged alerts feed (kill trips, safety re-checks,
+    /// notices, gate verdicts on public mints, inbox events). Read-only.
+    Alerts(alerts::AlertsArgs),
 }

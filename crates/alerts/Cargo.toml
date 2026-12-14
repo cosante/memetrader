@@ -1,0 +1,20 @@
+[package]
+name = "alerts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "MEM-15 alerts feed: one merged, deduplicated stream of kill trips, safety-audit results, owner notices, shadow gate verdicts on public mints, and inbox events from the Parabolic keeper/claim checker. JSON, JSON Feed 1.1 and Atom. Read-only."
+
+[dependencies]
+kill = { path = "../kill" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+# Same version and bundling `shadow` already uses; the journal is opened
+# read-only (SQLITE_OPEN_READ_ONLY), never written.
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+[dev-dependencies]
+tempfile = "3"

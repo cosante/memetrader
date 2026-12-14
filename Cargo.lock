@@ -103,6 +103,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "alerts"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "kill",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -226,6 +239,7 @@ name = "api"
 version = "0.1.0"
 dependencies = [
  "agents_runtime",
+ "alerts",
  "alpha",
  "axum",
  "chrono",
@@ -922,6 +936,7 @@ name = "cli"
 version = "0.1.0"
 dependencies = [
  "agents_runtime",
+ "alerts",
  "alpha",
  "chrono",
  "clap",

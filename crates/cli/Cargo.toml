@@ -33,6 +33,7 @@ risk = { path = "../risk" }
 rpc = { path = "../rpc" }
 # `memetrader audit` (REC-69): the read-only weekly safety re-check.
 safety_audit = { path = "../safety_audit" }
+alerts = { path = "../alerts" }
 
 clap = { version = "4", features = ["derive"] }
 solana-pubkey = "2"

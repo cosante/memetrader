@@ -40,6 +40,14 @@
 //!    `tests/parity.rs`'s stdio-vs-HTTP comparison — both of those stay
 //!    accurate to the stdio surface, which this route intentionally
 //!    does not extend.
+//! 6. `/v1/alerts` (MEM-15) is likewise not an `mcp_server::ToolName`
+//!    and not under `/v1/tools/`: it is a feed, read through the
+//!    `alerts` crate straight from the kill file, the notices and audit
+//!    directories, the shadow journal (read-only) and the alerts inbox.
+//!    It stays behind the same bearer token as every other `/v1/*`
+//!    route; `?audience=public` narrows it to the public subset, but
+//!    serving that subset without a token is a separate, deliberate
+//!    decision this route does not make.
 
 use axum::extract::{Query, State};
 use axum::response::Json;
@@ -77,6 +85,7 @@ pub fn tool_router() -> Router<SharedState> {
         .route("/v1/tools/get_ledger", get(get_ledger))
         .route("/v1/tools/get_audit_tail", get(get_audit_tail))
         .route("/v1/tools/get_strategies", get(get_strategies))
+        .route("/v1/alerts", get(get_alerts))
         .route("/v1/tools/explain_action", post(explain_action))
         .route("/v1/tools/propose_trade", post(propose_trade))
         .route("/v1/tools/simulate_trade", post(simulate_trade))
@@ -153,6 +162,73 @@ async fn get_strategies(
 ) -> Json<Value> {
     let result = read_tool::get_strategies(&*state.mcp().store, q.since);
     Json(json!(wrap("get_strategies", result)))
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct AlertsQuery {
+    pub since: Option<DateTime<Utc>>,
+    pub min_severity: Option<String>,
+    pub audience: Option<String>,
+    /// Comma-separated `alerts::Category` names.
+    pub category: Option<String>,
+    pub subject: Option<String>,
+    pub limit: Option<usize>,
+    /// `json` (default), `jsonfeed` or `atom`.
+    pub format: Option<String>,
+}
+
+/// See this module's own top-level doc comment, deviation 6.
+async fn get_alerts(
+    State(state): State<SharedState>,
+    Query(q): Query<AlertsQuery>,
+) -> axum::response::Response {
+    use axum::http::{header, StatusCode};
+    use axum::response::IntoResponse;
+
+    let query = match alerts::AlertQuery::from_params(
+        Utc::now(),
+        7,
+        q.since,
+        q.min_severity.as_deref(),
+        q.audience.as_deref(),
+        q.category.as_deref(),
+        q.subject.as_deref(),
+        q.limit,
+    ) {
+        Ok(query) => query,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"ok": false, "error": e})),
+            )
+                .into_response()
+        }
+    };
+    let paths = alerts::DefaultPaths::from_env(state.mcp().policy.kill_switch_path.clone());
+    let batch = alerts::collect_default(&paths, &query);
+    let meta = alerts::feed::FeedMeta::new(if query.audience == Some(alerts::Audience::Public) {
+        "Parabolic public alerts"
+    } else {
+        "memetrader owner alerts"
+    });
+    match q.format.as_deref().unwrap_or("json") {
+        "json" => Json(json!({"ok": true, "state": batch})).into_response(),
+        "jsonfeed" => (
+            [(header::CONTENT_TYPE, "application/feed+json")],
+            alerts::feed::json_feed(&batch, &meta).to_string(),
+        )
+            .into_response(),
+        "atom" => (
+            [(header::CONTENT_TYPE, "application/atom+xml; charset=utf-8")],
+            alerts::feed::atom_feed(&batch, &meta),
+        )
+            .into_response(),
+        other => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"ok": false, "error": format!("unknown format {other:?} (json, jsonfeed, atom)")})),
+        )
+            .into_response(),
+    }
 }
 
 /// Matches `schema::schema_for(ToolName::ExplainAction)`'s own shape —

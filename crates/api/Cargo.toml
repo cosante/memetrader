@@ -29,6 +29,8 @@ promote = { path = "../promote" }
 walkfwd = { path = "../walkfwd" }
 ix = { path = "../ix" }
 kill = { path = "../kill" }
+# MEM-15: `/v1/alerts` (routes.rs deviation 6), read-only.
+alerts = { path = "../alerts" }
 
 axum = "0.8"
 tower = "0.5"

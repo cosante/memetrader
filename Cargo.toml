@@ -56,6 +56,7 @@ members = [
     "crates/parabolic_index",
     "crates/parabolic_alerts",
     "crates/safety_audit",
+    "crates/alerts",
     "apps/dashboard",
 ]
 

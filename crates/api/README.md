@@ -54,6 +54,12 @@ One route per `mcp_server::ToolName` variant, same names, under
 | POST | `/v1/tools/run_experiment` | `run_experiment` |
 | POST | `/v1/tools/propose_promote` | `propose_promote` |
 
+Plus one feed route that is not a tool (see `routes.rs` deviation 6):
+
+| Method | Path | Reads |
+|---|---|---|
+| GET | `/v1/alerts?since=&min_severity=&audience=&category=&subject=&limit=&format=json\|jsonfeed\|atom` | the `alerts` crate (MEM-15): kill trips, safety re-checks, notices, shadow gate verdicts, inbox |
+
 Every handler in `src/routes.rs` calls directly into the exact same
 `mcp_server::tools::*` function the stdio transport (and `cli`) already
 call — this crate never re-derives a tool's business logic, only its
