@@ -9,6 +9,14 @@ not for other people's money.
 Built for Superteam Earn's **Long Tail** hackathon (CoinGecko API +
 Superteam, Dec 1-15 2026). Submitted under `@cosante`.
 
+## Build prerequisites
+
+- Rust (stable, via rustup)
+- protoc: `apt-get install protobuf-compiler` (Debian/Ubuntu) or `brew install protobuf` (macOS)
+- Copy the env template: `cp .env.example .env`
+
+Then `cargo build --bin memetrader`.
+
 ## What this is
 
 - A Rust workspace (`crates/*`, `apps/dashboard`) that implements the full

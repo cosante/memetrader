@@ -21,3 +21,4 @@ POLICY.local.toml
 # ops/scripts/start-all.sh's dev log output (FP-41) — real process logs,
 # never tracked, same convention as data/.
 logs/
+!crates/launch/data/

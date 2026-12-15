@@ -1,0 +1,48 @@
+{
+  "_fixture_note": "Comparison fixture for launch::compare's loader and its own conflict-detection test (tests/believe_conflict.rs). The pump.fun/LaunchLab/DBC entries mirror real, dated facts already independently verified by ix/decode's own tasks; the two 'believe' entries are an illustrative conflicting-source fixture, not a live-verified claim about believe.app's real current fee — re-fetch before ever relying on either number.",
+  "pads": [
+    {
+      "id": "pump_fun",
+      "name": "pump.fun",
+      "source_url": "https://github.com/rckprtr/pumpdotfun-sdk",
+      "as_of": "2026-11-17",
+      "creator_fee_bps": 100,
+      "notes": ["Fee rate matches the IDL ix/decode both already fetched from this package."]
+    },
+    {
+      "id": "raydium_launchlab",
+      "name": "Raydium LaunchLab",
+      "source_url": "https://github.com/raydium-io/raydium-sdk-v2",
+      "as_of": "2026-11-17",
+      "creator_fee_bps": null,
+      "notes": ["create/initialize layout not independently verified — see ix::raydium and launch::launchlab."]
+    },
+    {
+      "id": "meteora_dbc",
+      "name": "Meteora Dynamic Bonding Curve",
+      "source_url": "https://github.com/MeteoraAg/dynamic-bonding-curve-sdk",
+      "as_of": "2026-11-17",
+      "creator_fee_bps": null,
+      "notes": ["create/swap layout not independently verified — see ix::meteora and launch::dbc."]
+    },
+    {
+      "id": "believe",
+      "name": "Believe (believe.app)",
+      "source_url": "https://docs.believe.app/fees",
+      "as_of": "2026-11-17",
+      "creator_fee_bps": 100,
+      "notes": ["Docs page states 1% creator fee as of 2026-11-17."]
+    },
+    {
+      "id": "believe",
+      "name": "Believe (believe.app)",
+      "source_url": "https://x.com/launchonbelieve",
+      "as_of": "2026-11-16",
+      "creator_fee_bps": 200,
+      "notes": [
+        "The project's own X account states 2% as of 2026-11-16, one day before the docs page's 1% figure.",
+        "Conflict recorded deliberately, not averaged or silently reconciled — see launch::compare::conflicting_rates and tests/believe_conflict.rs."
+      ]
+    }
+  ]
+}
