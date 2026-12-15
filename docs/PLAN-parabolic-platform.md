@@ -15,6 +15,14 @@ Source of product truth: `big-projects/memetrader/docs/product/PARABOLIC-VERIFIE
 - MCP: 11 tools; parabolic-admin CLI. LiteSVM 9/9 incl. real graduation.
 
 ## Done log
+- 2026-12-15 #5 Claim checker page (MEM-14): `devpool-api` serves `GET /check?q=&claimed_wins=` as a
+  public HTML page over the same `verified::claims::check` as `/v1/check`: search form, the summary
+  ("claims N wins -> M verified"), one row per claim with its verdict and proof link. Every value is
+  escaped, only `https://` proofs are linked, and a failed lookup says only that it failed (the raw
+  RPC error can carry a paid endpoint's key; `/v1/check` JSON still returns it as before). 7 tests in
+  `claims_api::tests`, one serving the route on a real socket with no reachable RPC. Smoke run:
+  `devpool-api` with an unreachable RPC served the form (200) and a wallet lookup with two
+  "Unknown" rows. Not done: the live page with 3 real lookups needs devnet RPC and the domain.
 - 2026-12-15 pump.fun-pad launches in the MCP tools DONE. `parabolic_status` gives `pad` ("dbc" or
   "pump_fun") and, for a launch with no DBC pool, a `curve` read from pump.fun's bonding-curve PDA
   (owner checked: no pump.fun-owned account, no pad claimed): graduated, raised_sol, progress_pct
