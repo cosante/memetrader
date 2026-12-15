@@ -1,0 +1,46 @@
+[package]
+name = "devpool_keeper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Keeper for the verified launch pool (programs/dev-pool): harvests Meteora fees, cranks sweep_ecosystem, takes holder snapshots after a forfeit, posts the cumulative merkle root and publishes per-holder claim proofs."
+
+[dependencies]
+devpool_client = { path = "../devpool_client" }
+rpc = { path = "../rpc" }
+verified = { path = "../verified" }
+parabolic_index = { path = "../parabolic_index" }
+parabolic_venues = { path = "../parabolic_venues" }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "json"] }
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+types = { path = "../types" }
+solana-sdk = "2"
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "net"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+chrono = "0.4"
+axum = "0.8"
+tower = { version = "0.5", features = ["limit", "timeout"] }
+
+[lib]
+name = "devpool_keeper"
+path = "src/lib.rs"
+
+[[bin]]
+name = "devpool-keeper"
+path = "src/bin/devpool_keeper.rs"
+
+[[bin]]
+name = "devpool-api"
+path = "src/bin/devpool_api.rs"
+
+[dev-dependencies]
+bincode = "1"

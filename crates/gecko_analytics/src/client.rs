@@ -117,6 +117,62 @@ impl GeckoClient {
         ContractPriceVsAth::from_json(&endpoint, &body)
     }
 
+    /// The same client with a caller-specific User-Agent (CoinGecko asks
+    /// for a real, descriptive one; `parabolic_mcp` names itself).
+    pub fn with_user_agent(user_agent: &str) -> Self {
+        let http = reqwest::Client::builder()
+            .user_agent(user_agent)
+            .timeout(std::time::Duration::from_secs(20))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self {
+            http,
+            api_key: std::env::var(COINGECKO_API_KEY_ENV).ok(),
+        }
+    }
+
+    /// `GET /onchain/networks/{network}/tokens/{address}` — one token's
+    /// live price, FDV, market cap, 24h volume and total liquidity across
+    /// every pool CoinGecko indexes for it. Needs `COINGECKO_API_KEY`
+    /// (verified live 2026-12-15: 200 with the Demo key).
+    pub async fn onchain_token(&self, network: &str, address: &str) -> GeckoResult<Value> {
+        let endpoint = format!("onchain/networks/{network}/tokens/{address}");
+        self.require_key(&endpoint)?;
+        let url = format!("{BASE_URL}/{endpoint}");
+        self.get_json(&endpoint, &url).await
+    }
+
+    /// `GET /onchain/networks/{network}/tokens/{address}/pools` — the
+    /// token's pools, deepest first, each with DEX, reserve, volume,
+    /// price-change windows and buyer/seller counts. Needs the key.
+    pub async fn onchain_token_pools(&self, network: &str, address: &str) -> GeckoResult<Value> {
+        let endpoint = format!("onchain/networks/{network}/tokens/{address}/pools");
+        self.require_key(&endpoint)?;
+        let url = format!("{BASE_URL}/{endpoint}?page=1");
+        self.get_json(&endpoint, &url).await
+    }
+
+    /// `GET /coins/{platform}/contract/{address}` as raw JSON: the keyless
+    /// fallback when no key is set (listed coins only, no pool data).
+    pub async fn contract_raw(&self, platform: &str, address: &str) -> GeckoResult<Value> {
+        let endpoint = format!("coins/{platform}/contract/{address}");
+        let url = format!(
+            "{BASE_URL}/{endpoint}?localization=false&tickers=false&market_data=true\
+             &community_data=false&developer_data=false"
+        );
+        self.get_json(&endpoint, &url).await
+    }
+
+    fn require_key(&self, endpoint: &str) -> GeckoResult<()> {
+        if self.api_key.is_none() {
+            return Err(GeckoError::MissingApiKey {
+                endpoint: endpoint.to_string(),
+                env_var: COINGECKO_API_KEY_ENV,
+            });
+        }
+        Ok(())
+    }
+
     async fn get_json(&self, endpoint: &str, url: &str) -> GeckoResult<Value> {
         let mut request = self.http.get(url);
         if let Some(key) = &self.api_key {

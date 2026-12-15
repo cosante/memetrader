@@ -36,7 +36,7 @@ impl SuperteamClient {
         Self {
             http: reqwest::Client::builder()
                 .user_agent(
-                    "parabolic-verified/0.1 (+https://github.com/cosante/memetrader)",
+                    "parabolic-verified/0.1",
                 )
                 .build()
                 .expect("reqwest client builds with a static user-agent"),

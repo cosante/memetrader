@@ -104,6 +104,20 @@ pub fn schema_for(name: ToolName) -> Value {
             },
             "required": ["slot", "evidence", "target_mode"]
         }),
+        ToolName::ParabolicVerify | ToolName::ParabolicScore => json!({
+            "type": "object",
+            "properties": {"mint": {"type": "string"}},
+            "required": ["mint"]
+        }),
+        ToolName::ParabolicFeed => json!({
+            "type": "object",
+            "properties": {
+                "source": {"type": "string", "enum": ["x", "telegram"]},
+                "query": {"type": "string"},
+                "telegram_chat_ids": {"type": "array", "items": {"type": "integer"}}
+            },
+            "required": ["source"]
+        }),
     };
 
     if name.is_mutating() {

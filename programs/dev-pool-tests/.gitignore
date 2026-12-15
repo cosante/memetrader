@@ -1,0 +1,3 @@
+
+# downloaded program binaries for tests (see tests/meteora_harvest.rs)
+fixtures/*.so

@@ -406,6 +406,7 @@ mod tests {
             user: SdkPubkey::new_unique(),
             mint: SdkPubkey::new_unique(),
             fee_recipient: SdkPubkey::new_unique(),
+            creator: SdkPubkey::new_unique(),
             amount: 1,
             max_sol_cost: 1,
         };

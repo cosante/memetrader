@@ -15,10 +15,15 @@ programs/*/target/deploy/*-keypair.json
 *.pem
 /keystore/
 data/
+# Compiled into crates/launch via include_str!; must ship with the source.
+!crates/launch/data/
+!crates/launch/data/launchpads.json
 !data/.gitkeep
 POLICY.local.toml
 .gstack/
 # ops/scripts/start-all.sh's dev log output (FP-41) — real process logs,
 # never tracked, same convention as data/.
 logs/
-!crates/launch/data/
+
+# local read-only upstream references (e.g. Meteora DBC, non-commercial licence)
+reuse/

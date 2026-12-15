@@ -18,7 +18,6 @@ use serde::Serialize;
 use solana_sdk::pubkey::Pubkey;
 use solana_sdk::signature::{Keypair, Signer};
 
-use verified::{github::GithubClient, superteam::SuperteamClient};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -47,6 +46,38 @@ struct Args {
 
     #[arg(long, default_value = "data/verified")]
     out_dir: String,
+
+    /// Dev side: sign the wallet link with this keypair file and print the
+    /// `parabolic-verified.txt` gist body for `--github`, then exit.
+    #[arg(long)]
+    link_keypair: Option<String>,
+
+    /// Verifier side: after scoring, look up the dev's wallet-link gist,
+    /// build `verify_dev` signed by this key (the dev-pool config's
+    /// verifier) and submit it through the mode gate (needs `--wallet` and
+    /// `--github`). The unsigned preview and evidence bundle are saved too.
+    #[arg(long)]
+    verifier_keypair: Option<String>,
+
+    /// paper (default: build, sign, never send) or live.
+    #[arg(long, default_value = "paper")]
+    mode: String,
+
+    /// RPC for `--verifier-keypair` submits; RPC_URL_* env vars otherwise.
+    #[arg(long)]
+    rpc_url: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct VerifyDevPreview {
+    note: &'static str,
+    dev: String,
+    verifier: String,
+    onchain_score: u16,
+    expires_at: i64,
+    evidence_hash_hex: String,
+    base64_instruction_data: String,
+    accounts: Vec<AccountPreview>,
 }
 
 #[derive(Debug, Serialize)]
@@ -71,6 +102,22 @@ struct AccountPreview {
 async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
+    if let Some(path) = &args.link_keypair {
+        let github = args
+            .github
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("--link-keypair needs --github"))?;
+        let kp = solana_sdk::signature::read_keypair_file(shellexpand_home(path))
+            .map_err(|e| anyhow::anyhow!("could not read --link-keypair {path}: {e}"))?;
+        let link = verified::WalletLink::sign(github, &kp, chrono::Utc::now().timestamp());
+        eprintln!(
+            "post this as a public gist named {} on github.com/{github}:",
+            verified::wallet_link::LINK_FILE_NAME
+        );
+        print!("{}", link.to_file());
+        return Ok(());
+    }
+
     if args.wallet.is_none() && args.github.is_none() {
         anyhow::bail!("pass at least one of --wallet or --github");
     }
@@ -82,57 +129,14 @@ async fn main() -> anyhow::Result<()> {
         .transpose()
         .map_err(|e| anyhow::anyhow!("--wallet is not a valid pubkey: {e}"))?;
 
-    let github_proof = if let Some(username) = &args.github {
-        let client = GithubClient::new();
-        match client.fetch_proof(username).await {
-            Ok(p) => Some(p),
-            Err(e) => {
-                eprintln!("github: real lookup for {username} failed ({e}) — leaving as None, not fabricating");
-                None
-            }
-        }
-    } else {
-        None
-    };
-
-    let superteam_proof = if let Some(username) = &args.github {
-        let client = SuperteamClient::new();
-        match client.fetch_proof(username).await {
-            Ok(p) => Some(p),
-            Err(e) => {
-                eprintln!("superteam: real lookup for {username} failed ({e}) — leaving as None");
-                None
-            }
-        }
-    } else {
-        None
-    };
-
-    let rug_record = if let Some(w) = wallet {
-        eprintln!("rug-record: checking real on-chain history for {w} (RugCheck + pump.fun serial-launch gate)...");
-        Some(verified::rug_record::check(&w, &args.known_mints).await)
-    } else {
-        None
-    };
-
-    let mut dev_pool_statuses = Vec::new();
     if let Some(w) = wallet {
-        for mint_str in &args.known_mints {
-            if let Ok(mint) = Pubkey::from_str(mint_str) {
-                eprintln!("dev-pool: checking real devnet pool for mint {mint}...");
-                dev_pool_statuses.push(verified::devpool_status::check(&w, &mint).await);
-            }
-        }
+        eprintln!("checking {w}: rug record, serial launches, dev-pool status...");
     }
-
-    let score = verified::score::compute(
-        args.wallet.as_deref(),
-        args.github.as_deref(),
-        github_proof,
-        superteam_proof,
-        rug_record,
-        dev_pool_statuses,
-    );
+    let verified::Evaluation { score, notes } =
+        verified::evaluate(wallet.as_ref(), args.github.as_deref(), &args.known_mints).await;
+    for note in notes {
+        eprintln!("{note} (left empty, not fabricated)");
+    }
 
     println!("{}", serde_json::to_string_pretty(&score)?);
 
@@ -147,6 +151,18 @@ async fn main() -> anyhow::Result<()> {
     let out_path = format!("{}/run-{stamp}-{safe_ident}.json", args.out_dir);
     std::fs::write(&out_path, serde_json::to_string_pretty(&score)?)?;
     eprintln!("saved: {out_path}");
+
+    if let Some(path) = &args.verifier_keypair {
+        verify_dev(
+            &args,
+            path,
+            &score,
+            &args.out_dir,
+            &stamp.to_string(),
+            &safe_ident,
+        )
+        .await?;
+    }
 
     // Prepare (never sign/send) the real SAS CreateAttestation
     // instruction for this score, using the local Solana CLI keypair
@@ -190,6 +206,89 @@ async fn main() -> anyhow::Result<()> {
     std::fs::write(&attestation_path, serde_json::to_string_pretty(&preview)?)?;
     eprintln!("saved (unsigned attestation preview): {attestation_path}");
 
+    Ok(())
+}
+
+/// Gist lookup + gate + `verify_dev`: saves the unsigned preview and the
+/// evidence bundle whose sha256 goes on-chain, then signs with the
+/// verifier key and submits through the `types::Mode` gate.
+async fn verify_dev(
+    args: &Args,
+    keypair_path: &str,
+    score: &verified::VerifiedBuilderScore,
+    out_dir: &str,
+    stamp: &str,
+    safe_ident: &str,
+) -> anyhow::Result<()> {
+    let mode = types::Mode::from_str(&args.mode).map_err(|e| anyhow::anyhow!("--mode: {e:?}"))?;
+    let verifier_kp = solana_sdk::signature::read_keypair_file(shellexpand_home(keypair_path))
+        .map_err(|e| anyhow::anyhow!("could not read --verifier-keypair {keypair_path}: {e}"))?;
+    let verifier = verifier_kp.pubkey();
+    let (Some(wallet), Some(github)) = (args.wallet.as_deref(), args.github.as_deref()) else {
+        anyhow::bail!("--verifier-keypair needs both --wallet and --github");
+    };
+    let wallet = Pubkey::from_str(wallet)?;
+    let http = reqwest::Client::builder()
+        .user_agent("parabolic-verified/0.1")
+        .build()?;
+    let link = verified::wallet_link::find_gist_link(&http, github, &wallet).await?;
+    let plan = verified::plan_verify_dev(&verifier, score, &link, chrono::Utc::now().timestamp())?;
+
+    let evidence_path = format!("{out_dir}/evidence-{stamp}-{safe_ident}.json");
+    std::fs::write(&evidence_path, &plan.evidence_json)?;
+    let preview = VerifyDevPreview {
+        note: "PREPARED, UNSIGNED, NOT SENT: the configured verifier key signs and sends it",
+        dev: plan.dev.to_string(),
+        verifier: verifier.to_string(),
+        onchain_score: plan.onchain_score,
+        expires_at: plan.expires_at,
+        evidence_hash_hex: plan
+            .evidence_hash
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+        base64_instruction_data: base64::Engine::encode(
+            &base64::engine::general_purpose::STANDARD,
+            &plan.instruction.data,
+        ),
+        accounts: plan
+            .instruction
+            .accounts
+            .iter()
+            .map(|a| AccountPreview {
+                pubkey: a.pubkey.to_string(),
+                is_signer: a.is_signer,
+                is_writable: a.is_writable,
+            })
+            .collect(),
+    };
+    let path = format!("{out_dir}/verify-dev-{stamp}-{safe_ident}.json");
+    std::fs::write(&path, serde_json::to_string_pretty(&preview)?)?;
+    eprintln!("saved (unsigned verify_dev): {path}\nsaved (evidence bundle): {evidence_path}");
+
+    let pool = match &args.rpc_url {
+        Some(url) => rpc::Pool::new(vec![rpc::Endpoint::new(
+            "cli",
+            url,
+            None,
+            rpc::RpcKind::PublicShared,
+            0,
+        )]),
+        None => rpc::Pool::from_env(),
+    };
+    let recent = rpc::recent_blockhash(&rpc::BlockhashCache::new(), &pool).await?;
+    let tx = solana_sdk::transaction::Transaction::new_signed_with_payer(
+        &[plan.instruction],
+        Some(&verifier),
+        &[&verifier_kp],
+        recent,
+    );
+    match rpc::submit_and_confirm(&pool, mode, &tx, std::time::Duration::from_secs(60)).await? {
+        rpc::SubmitOutcome::DryRun { reason } => eprintln!("verify_dev not sent ({reason})"),
+        rpc::SubmitOutcome::Confirmed { signature } => {
+            eprintln!("verify_dev confirmed: {signature} (dev {})", plan.dev)
+        }
+    }
     Ok(())
 }
 

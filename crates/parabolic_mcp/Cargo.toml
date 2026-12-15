@@ -1,0 +1,66 @@
+[package]
+name = "parabolic_mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Parabolic for Claude Code: MCP tools to check a builder, link a wallet, lock a Meteora DBC launch into the verified launch pool, manage the escrow and fees, and claim holder shares. Writes simulate unless send=true."
+
+[dependencies]
+devpool_client = { path = "../devpool_client" }
+# `launch.rs`'s pump.fun create path decodes pump.fun's own `Global`
+# singleton (for `fee_recipient`) — the same pure, no-anchor-lang decode
+# style `risk`/`parabolic_venues` already use this crate for.
+decode = { path = "../decode" }
+parabolic_venues = { path = "../parabolic_venues" }
+devpool_keeper = { path = "../devpool_keeper" }
+verified = { path = "../verified" }
+# CoinGecko market data (price, liquidity, volume, pools) per mint: the
+# same client the Analytics entry uses, not a second one.
+gecko_analytics = { path = "../gecko_analytics" }
+parabolic_index = { path = "../parabolic_index" }
+rpc = { path = "../rpc" }
+# `venues.rs::recent_dbc_watch`: reuses `risk::serial_launch_gate` over
+# this crate's own already-wired `ctx.pool`, so no second RPC client.
+risk = { path = "../risk" }
+types = { path = "../types" }
+solana-sdk = "2"
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+bincode = "1"
+chrono = "0.4"
+sha2 = "0.10"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "net", "time"] }
+tracing = "0.1"
+clap = { version = "4", features = ["derive"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# `transport_http`: the Streamable HTTP MCP transport (`parabolic-mcp-http`
+# bin). Version matches the workspace's existing axum/tower users
+# (crates/api, crates/devpool_keeper, apps/dashboard) so this is one more
+# caller of an already-locked dependency tree, not a new one.
+axum = "0.8"
+tower = "0.5"
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+
+[lib]
+name = "parabolic_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "parabolic-mcp"
+path = "src/bin/parabolic_mcp.rs"
+
+[[bin]]
+name = "parabolic-admin"
+path = "src/bin/parabolic_admin.rs"
+
+[[bin]]
+name = "parabolic_mcp_http"
+path = "src/bin/parabolic_mcp_http.rs"

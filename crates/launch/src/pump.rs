@@ -30,6 +30,11 @@ pub fn build_create(manifest: &LaunchManifest) -> LaunchResult<IxBundle> {
             user: manifest.user,
             mint: manifest.mint,
             fee_recipient,
+            // `creator_vault`'s own PDA seed (added 2026-12-15 when
+            // `ix::pump_buy`'s account list was brought in line with the
+            // live, on-chain-fetched IDL — see that module's doc
+            // comment): the same `creator` this `create` call itself set.
+            creator: manifest.creator,
             // Honest limitation documented in `README.md`: this crate has
             // no live bonding-curve quote of its own (that is `rpc`/
             // `simulate`'s job, not `launch`'s) — `amount` is left at 0

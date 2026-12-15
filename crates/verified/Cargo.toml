@@ -17,6 +17,18 @@ devpool_client = { path = "../devpool_client" }
 # HTTP client or the memcmp program-account scan.
 risk = { path = "../risk" }
 rpc = { path = "../rpc" }
+types = { path = "../types" }
+# `rescue.rs`: RugCheck's public report (same client `crosscheck`/
+# `market_check` already use) and link-check text, reused rather than a
+# second HTTP client.
+parabolic_venues = { path = "../parabolic_venues" }
+# `rescue.rs`'s holder snapshot of an *outside* mint reuses this crate's
+# own pre/postTokenBalances extraction (`tx::parse_transaction`) — the
+# exact pattern `parabolic_index::ingest` already runs for a Parabolic
+# launch's own holders — pointed at the outside mint's recent signature
+# history instead of a tracked launch. No cycle: `parabolic_index`
+# depends only on `devpool_client`/`rpc`, never on `verified`.
+parabolic_index = { path = "../parabolic_index" }
 
 solana-sdk = "2"
 thiserror = "2"
@@ -24,7 +36,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+futures = "0.3"
 clap = { version = "4", features = ["derive"] }
 base64 = "0.22"
 # Minimal HTML scrape of a public Superteam Earn profile page
@@ -35,6 +48,9 @@ base64 = "0.22"
 # same "cheap to apply directly" convention `crates/decode`'s own doc
 # comment describes, not a general-purpose HTML parser.
 regex = "1"
+async-trait = "0.1"
+bs58 = "0.5"
+sha2 = "0.10"
 
 [dev-dependencies]
 tempfile = "3"
@@ -43,6 +59,14 @@ tempfile = "3"
 name = "verified-cli"
 path = "src/bin/verified_cli.rs"
 
+[[bin]]
+name = "earn-payout-proof"
+path = "src/bin/earn_payout_proof.rs"
+
 [lib]
 name = "verified"
 path = "src/lib.rs"
+
+[[bin]]
+name = "parabolic-badge"
+path = "src/bin/parabolic_badge.rs"

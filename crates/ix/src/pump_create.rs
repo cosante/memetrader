@@ -231,6 +231,7 @@ mod tests {
             user: p.user,
             mint: p.mint,
             fee_recipient: Pubkey::new_unique(),
+            creator: p.creator,
             amount: 1_000,
             max_sol_cost: 500,
         });
@@ -246,6 +247,7 @@ mod tests {
             user: p.user,
             mint: Pubkey::new_unique(), // different mint
             fee_recipient: Pubkey::new_unique(),
+            creator: p.creator,
             amount: 1,
             max_sol_cost: 1,
         });

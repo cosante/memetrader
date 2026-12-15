@@ -50,6 +50,11 @@ members = [
     "crates/shadow",
     "crates/devpool_client",
     "crates/verified",
+    "crates/parabolic_mcp",
+    "crates/parabolic_venues",
+    "crates/devpool_keeper",
+    "crates/parabolic_index",
+    "crates/parabolic_alerts",
     "apps/dashboard",
 ]
 

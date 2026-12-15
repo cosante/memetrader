@@ -1,0 +1,28 @@
+[package]
+name = "parabolic_alerts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Parabolic alerts: the indexer's transparency feed (locks, fee harvests, claims, unlocks, early exits, holder payouts, dev sells) to Telegram, Discord and webhooks, every message with proof links."
+
+[dependencies]
+parabolic_index = { path = "../parabolic_index" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+clap = { version = "4", features = ["derive", "env"] }
+chrono = "0.4"
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "json"] }
+
+[lib]
+name = "parabolic_alerts"
+path = "src/lib.rs"
+
+[[bin]]
+name = "parabolic-alerts"
+path = "src/bin/parabolic_alerts.rs"

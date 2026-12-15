@@ -1,0 +1,156 @@
+{
+  "wallet": "5ER3tzBK2jAk5x1Bc4M6BX8yNr5GqxQR915KxxLbyKme",
+  "history": {
+    "wallet": "5ER3tzBK2jAk5x1Bc4M6BX8yNr5GqxQR915KxxLbyKme",
+    "summary": null,
+    "flags": [
+      "SerialLauncherUnknown"
+    ]
+  },
+  "funders": [
+    {
+      "funder": "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
+      "edge": {
+        "from": "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
+        "to": "5ER3tzBK2jAk5x1Bc4M6BX8yNr5GqxQR915KxxLbyKme",
+        "lamports": 20684564,
+        "signature": "gL5SYaQvazLMHXZPkVmHMZxu1ECRfHje95yNUeKcEAfRKEWxxDCqKfKQrhMYw9L6nbJ1WeFzBCWGwhQ64Ak6tj7",
+        "slot": 472193535,
+        "block_time": 1795275819
+      },
+      "hub": false,
+      "hub_reason": null,
+      "history": {
+        "wallet": "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
+        "summary": {
+          "launches_in_window": 0,
+          "total_curves": 0,
+          "migrated_curves": 0,
+          "migrated_ratio": null
+        },
+        "flags": []
+      },
+      "siblings": []
+    },
+    {
+      "funder": "DjXrDzqRe7srtfcjgmDTuQpFGfXgeApUuw4nHpqaGkHN",
+      "edge": {
+        "from": "DjXrDzqRe7srtfcjgmDTuQpFGfXgeApUuw4nHpqaGkHN",
+        "to": "5ER3tzBK2jAk5x1Bc4M6BX8yNr5GqxQR915KxxLbyKme",
+        "lamports": 100000000,
+        "signature": "pQRQSsvX386MQAYZh2QKeWPHLWi1bKcBUKMEPXo5QrSZwoMiq4VD9eh1YcNMd7b5EyH8nt5CmjebBNmqApLJhc4",
+        "slot": 472197002,
+        "block_time": 1795276563
+      },
+      "hub": false,
+      "hub_reason": null,
+      "history": {
+        "wallet": "DjXrDzqRe7srtfcjgmDTuQpFGfXgeApUuw4nHpqaGkHN",
+        "summary": {
+          "launches_in_window": 0,
+          "total_curves": 0,
+          "migrated_curves": 0,
+          "migrated_ratio": null
+        },
+        "flags": []
+      },
+      "siblings": [
+        {
+          "wallet": "4KU1tpG4xp3RYgwFUtaw7KX1AtLiRqyQfq2B8drUA8cf",
+          "edge": {
+            "from": "DjXrDzqRe7srtfcjgmDTuQpFGfXgeApUuw4nHpqaGkHN",
+            "to": "4KU1tpG4xp3RYgwFUtaw7KX1AtLiRqyQfq2B8drUA8cf",
+            "lamports": 200000000,
+            "signature": "4UqYRuL7UkMqyxRNWXErFJUQU5oChU8939etKfytCE51VRLbmz2MfK3cqYmjzv5QbLiWT2rBnGK1K6XUEofmP723",
+            "slot": 471170280,
+            "block_time": 1795055704
+          },
+          "history": {
+            "wallet": "4KU1tpG4xp3RYgwFUtaw7KX1AtLiRqyQfq2B8drUA8cf",
+            "summary": {
+              "launches_in_window": 0,
+              "total_curves": 0,
+              "migrated_curves": 0,
+              "migrated_ratio": null
+            },
+            "flags": []
+          }
+        },
+        {
+          "wallet": "6sFycjBMK7CNb1UjXEJ3omAgds6vBz88xgUKY2PX5Vqx",
+          "edge": {
+            "from": "DjXrDzqRe7srtfcjgmDTuQpFGfXgeApUuw4nHpqaGkHN",
+            "to": "6sFycjBMK7CNb1UjXEJ3omAgds6vBz88xgUKY2PX5Vqx",
+            "lamports": 110000000,
+            "signature": "2qMYrh2Qoq3H3ek6XhRKy1sxLsaSxxnR6251WcNY3PHHtZG9JcBgg8ExKF8w8hYzh7mddNmmwFcisc2noCnTMV2w",
+            "slot": 473817422,
+            "block_time": 1795624974
+          },
+          "history": {
+            "wallet": "6sFycjBMK7CNb1UjXEJ3omAgds6vBz88xgUKY2PX5Vqx",
+            "summary": null,
+            "flags": [
+              "SerialLauncherUnknown"
+            ]
+          }
+        },
+        {
+          "wallet": "7uTT8Xi5RWXzy7h9XL244GRgEycDYDhLjr3ZyNdXi8pZ",
+          "edge": {
+            "from": "DjXrDzqRe7srtfcjgmDTuQpFGfXgeApUuw4nHpqaGkHN",
+            "to": "7uTT8Xi5RWXzy7h9XL244GRgEycDYDhLjr3ZyNdXi8pZ",
+            "lamports": 100000000,
+            "signature": "4S3ajnXmz8KeccB1HCLz6DPyY6AZxJnKAR1nDjxZHk3N7Mnfuv8VVyyaA7ydyxvBSPoAvgnuQCG6taQvHDDQLQq3",
+            "slot": 471408816,
+            "block_time": 1795107016
+          },
+          "history": {
+            "wallet": "7uTT8Xi5RWXzy7h9XL244GRgEycDYDhLjr3ZyNdXi8pZ",
+            "summary": {
+              "launches_in_window": 0,
+              "total_curves": 0,
+              "migrated_curves": 0,
+              "migrated_ratio": null
+            },
+            "flags": []
+          }
+        },
+        {
+          "wallet": "BQqPcZWCaQkU2VrCuaczkpTwaZWpu4nH4wGQZsDfmWhb",
+          "edge": {
+            "from": "DjXrDzqRe7srtfcjgmDTuQpFGfXgeApUuw4nHpqaGkHN",
+            "to": "BQqPcZWCaQkU2VrCuaczkpTwaZWpu4nH4wGQZsDfmWhb",
+            "lamports": 100000000,
+            "signature": "3goTUYHbrtoFxpmL7Ebp96Yc71617DqK7vdBGZzJR5J8ri2BTDZhFdLC4U62p1wGofSoRnez6T5kwJG4YtR4iXqM",
+            "slot": 471013746,
+            "block_time": 1795021972
+          },
+          "history": {
+            "wallet": "BQqPcZWCaQkU2VrCuaczkpTwaZWpu4nH4wGQZsDfmWhb",
+            "summary": {
+              "launches_in_window": 0,
+              "total_curves": 2,
+              "migrated_curves": 0,
+              "migrated_ratio": 0.0
+            },
+            "flags": []
+          }
+        }
+      ]
+    }
+  ],
+  "verdict": "linked_serial_launcher",
+  "linked_launchers": [
+    "6sFycjBMK7CNb1UjXEJ3omAgds6vBz88xgUKY2PX5Vqx",
+    "BQqPcZWCaQkU2VrCuaczkpTwaZWpu4nH4wGQZsDfmWhb"
+  ],
+  "linked_serial": [
+    "5ER3tzBK2jAk5x1Bc4M6BX8yNr5GqxQR915KxxLbyKme",
+    "6sFycjBMK7CNb1UjXEJ3omAgds6vBz88xgUKY2PX5Vqx"
+  ],
+  "transactions_read": 66,
+  "truncated": [
+    "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe: stopped paging before the window start"
+  ],
+  "note": "2 serial launcher(s) share funding with this wallet; each link has its transfer signature"
+}

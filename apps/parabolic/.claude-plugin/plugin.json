@@ -1,0 +1,8 @@
+{
+  "name": "parabolic",
+  "version": "0.1.0",
+  "description": "Verified coin launches on Solana from Claude Code: prove you are a real builder, launch on Meteora's bonding curve, lock your fees and tokens so a dump pays your holders.",
+  "author": { "name": "Parabolic" },
+  "homepage": "https://github.com/cosante/memetrader",
+  "keywords": ["solana", "token-launch", "meteora", "superteam", "anti-rug"]
+}

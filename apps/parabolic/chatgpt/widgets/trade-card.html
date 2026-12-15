@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Parabolic trade</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  /* Same Astryx token values as launch-card.html; see its comment. */
+  :root {
+    color-scheme: light dark;
+    --color-accent: light-dark(#0064E0, #0171E3);
+    --bg-body: light-dark(#F1F4F7, #111112);
+    --bg-card: light-dark(#FFFFFF, #1F1F22);
+    --bg-muted: light-dark(#0536590C, #1111127F);
+    --text-primary: light-dark(#0A1317, #DFE2E5);
+    --text-secondary: light-dark(#445564, #B0B5BB);
+    --border: light-dark(#05365919, #F2F4F619);
+    --success: light-dark(#0D8626, #26A756);
+    --error: light-dark(#E3193B, #F5394F);
+    --warning: light-dark(#E9AF08, #F2C00B);
+    --radius-element: 8px;
+    --radius-container: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    background: var(--bg-body);
+    color: var(--text-primary);
+    font: 14px/1.45 -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-container);
+    padding: 16px;
+    max-width: 420px;
+  }
+  .head { display: flex; align-items: center; justify-content: space-between; }
+  .title { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; }
+  .state {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  }
+  .state.ok { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
+  .state.bad { background: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error); }
+  .state.sent { background: color-mix(in srgb, var(--color-accent) 16%, transparent); color: var(--color-accent); }
+  .dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .stat .k { font-size: 11px; color: var(--text-secondary); }
+  .stat .v { font-size: 15px; font-weight: 600; margin-top: 2px; word-break: break-word; }
+  .logs {
+    margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-element);
+    background: var(--bg-muted); font-family: ui-monospace, "SF Mono", monospace;
+    font-size: 11px; color: var(--text-secondary); max-height: 110px; overflow: auto;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .note { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-element); background: var(--bg-muted); color: var(--text-secondary); font-size: 12px; }
+  .warn { color: var(--warning); }
+  .empty { color: var(--text-secondary); text-align: center; padding: 24px 0; }
+  a.link { color: var(--color-accent); text-decoration: none; }
+</style>
+</head>
+<body>
+  <div id="root" class="card"><div class="empty">Loading the trade…</div></div>
+
+  <script>
+    // structuredContent for parabolic_buy: Ctx::execute's result
+    // ({sent, simulation_ok, error, compute_units, logs, next}) plus
+    // `sol_in`. This card renders that quote/confirm shape as-is — it
+    // does not call a Jupiter quote API (none exists in this repo today,
+    // see apps/parabolic/README.md) and it does not let the end user sign:
+    // the simulated/sent transaction is signed by the connected Parabolic
+    // wallet (PARABOLIC_KEYPAIR on the server), the same as every other
+    // Parabolic write tool. Non-custodial, user-signs-in-their-own-wallet
+    // trading is a separate, not-yet-built item.
+    function fmtSol(n) {
+      if (typeof n !== "number") return "—";
+      return n.toLocaleString(undefined, { maximumFractionDigits: 6 }) + " SOL";
+    }
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[c]));
+    }
+
+    function render(data) {
+      const root = document.getElementById("root");
+      if (!data || typeof data !== "object") {
+        root.innerHTML = '<div class="empty">No trade result yet.</div>';
+        return;
+      }
+      const sent = !!data.sent;
+      const ok = !!data.simulation_ok;
+      const state = sent ? "sent" : ok ? "ok" : "bad";
+      const stateLabel = sent ? "sent" : ok ? "simulated" : "failed";
+      const logs = Array.isArray(data.logs) ? data.logs : [];
+
+      root.innerHTML = `
+        <div class="head">
+          <div class="title">${sent ? "Trade sent" : "Trade quote"}</div>
+          <span class="state ${state}"><span class="dot"></span>${esc(stateLabel)}</span>
+        </div>
+        <div class="grid">
+          ${data.sol_in != null ? `<div class="stat"><div class="k">SOL in</div><div class="v">${fmtSol(data.sol_in)}</div></div>` : ""}
+          ${data.compute_units != null ? `<div class="stat"><div class="k">Compute units</div><div class="v">${esc(data.compute_units)}</div></div>` : ""}
+          ${sent && data.signature ? `<div class="stat"><div class="k">Signature</div><div class="v">${esc(data.signature.slice(0, 8))}…</div></div>` : ""}
+        </div>
+        ${data.error ? `<div class="note warn">${esc(data.error)}</div>` : ""}
+        ${logs.length ? `<div class="logs">${logs.map(esc).join("\n")}</div>` : ""}
+        ${sent && data.explorer
+          ? `<div class="note"><a class="link" href="${esc(data.explorer)}" target="_blank" rel="noopener">View on Solana Explorer</a></div>`
+          : !sent && ok
+            ? `<div class="note">Simulated only. Say "send it" to submit for real, with a slippage floor.</div>`
+            : ""}
+      `;
+    }
+
+    function current() {
+      return window.openai && window.openai.toolOutput;
+    }
+    render(current());
+    window.addEventListener("openai:set_globals", () => render(current()));
+  </script>
+</body>
+</html>

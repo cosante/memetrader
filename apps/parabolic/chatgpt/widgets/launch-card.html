@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Parabolic launch</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  /* Astryx core tokens (astryx docs tokens-color / tokens-radius, 2026-12),
+     copied as plain CSS vars: this widget is a sandboxed static HTML
+     document (text/html+skybridge), not an Astryx/React build, so the
+     token *names and values* travel here by hand instead of the runtime. */
+  :root {
+    color-scheme: light dark;
+    --color-accent: light-dark(#0064E0, #0171E3);
+    --color-on-accent: #FFFFFF;
+    --bg-body: light-dark(#F1F4F7, #111112);
+    --bg-card: light-dark(#FFFFFF, #1F1F22);
+    --bg-muted: light-dark(#0536590C, #1111127F);
+    --text-primary: light-dark(#0A1317, #DFE2E5);
+    --text-secondary: light-dark(#445564, #B0B5BB);
+    --border: light-dark(#05365919, #F2F4F619);
+    --success: light-dark(#0D8626, #26A756);
+    --error: light-dark(#E3193B, #F5394F);
+    --radius-element: 8px;
+    --radius-container: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    background: var(--bg-body);
+    color: var(--text-primary);
+    font: 14px/1.45 -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-container);
+    padding: 16px;
+    max-width: 420px;
+  }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .symbol { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; }
+  .mint { color: var(--text-secondary); font-size: 11px; font-family: ui-monospace, "SF Mono", monospace; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  }
+  .badge.verified { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
+  .badge.unverified { background: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error); }
+  .dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; flex: none; }
+  .progress-row { margin-top: 14px; }
+  .progress-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+  .track { height: 6px; border-radius: 999px; background: var(--bg-muted); overflow: hidden; }
+  .fill { height: 100%; border-radius: 999px; background: var(--color-accent); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .stat .k { font-size: 11px; color: var(--text-secondary); }
+  .stat .v { font-size: 15px; font-weight: 600; margin-top: 2px; }
+  .note { margin-top: 14px; padding: 10px 12px; border-radius: var(--radius-element); background: var(--bg-muted); color: var(--text-secondary); font-size: 12px; }
+  .empty { color: var(--text-secondary); text-align: center; padding: 24px 0; }
+  a.link { color: var(--color-accent); text-decoration: none; }
+</style>
+</head>
+<body>
+  <div id="root" class="card"><div class="empty">Loading the launch…</div></div>
+
+  <script>
+    // Apps SDK host contract: the tool's `structuredContent` (the exact
+    // JSON `parabolic_launch` already returns, from `launch::describe`
+    // plus `curve`/`tokens.whole_tokens`) arrives as `window.openai.toolOutput`.
+    // No network calls from inside the widget: everything here is a read
+    // of data the server already fetched and returned over MCP.
+    function fmtSol(n) {
+      if (typeof n !== "number") return "—";
+      return n.toLocaleString(undefined, { maximumFractionDigits: 4 }) + " SOL";
+    }
+    function fmtPct(n) {
+      if (typeof n !== "number") return "—";
+      return n.toFixed(1) + "%";
+    }
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[c]));
+    }
+
+    function render(data) {
+      const root = document.getElementById("root");
+      if (!data || typeof data !== "object") {
+        root.innerHTML = '<div class="empty">No launch data yet.</div>';
+        return;
+      }
+      const verified = !!data.verified_launch;
+      const forfeited = !!data.forfeited;
+      const curve = data.curve && data.curve.available !== false ? data.curve : null;
+      const mint = data.mint || "";
+      const short = mint ? mint.slice(0, 4) + "…" + mint.slice(-4) : "unknown mint";
+      const status = forfeited ? "forfeited" : verified ? "verified" : "unverified";
+      const badgeClass = status === "verified" ? "verified" : "unverified";
+      const vesting = data.vesting || {};
+      const devFees = data.dev_fees_sol || {};
+      const holders = data.holders_sol || {};
+
+      let progressBlock = "";
+      if (curve) {
+        progressBlock = `
+          <div class="progress-row">
+            <div class="progress-label">
+              <span>${curve.graduated ? "Graduated off the curve" : "To graduation"}</span>
+              <span>${fmtPct(curve.progress_pct)}</span>
+            </div>
+            <div class="track"><div class="fill" style="width:${Math.max(0, Math.min(100, curve.progress_pct || 0))}%"></div></div>
+          </div>`;
+      }
+
+      root.innerHTML = `
+        <div class="head">
+          <div>
+            <div class="symbol">${esc(mint ? "Launch " + short : "Parabolic launch")}</div>
+            <div class="mint">${esc(mint)}</div>
+          </div>
+          <span class="badge ${badgeClass}"><span class="dot"></span>${esc(status)}</span>
+        </div>
+        ${progressBlock}
+        <div class="grid">
+          ${curve ? `<div class="stat"><div class="k">Price</div><div class="v">${curve.price_sol != null ? curve.price_sol.toFixed(8) + " SOL" : "—"}</div></div>` : ""}
+          ${curve ? `<div class="stat"><div class="k">Market cap</div><div class="v">${fmtSol(curve.market_cap_sol)}</div></div>` : ""}
+          <div class="stat"><div class="k">Dev fees vested</div><div class="v">${fmtSol(devFees.vested)}</div></div>
+          <div class="stat"><div class="k">Dev fees claimable</div><div class="v">${fmtSol(devFees.claimable)}</div></div>
+          <div class="stat"><div class="k">Vesting progress</div><div class="v">${fmtPct(vesting.progress_pct)}</div></div>
+          <div class="stat"><div class="k">Holder pool unclaimed</div><div class="v">${fmtSol(holders.unclaimed)}</div></div>
+        </div>
+        ${forfeited
+          ? `<div class="note">This launch was forfeited: the dev's unvested fees and escrow went to holders.</div>`
+          : !verified
+            ? `<div class="note">Not a verified Parabolic launch: no lock, no dev-fee vesting, no dump protection for holders.</div>`
+            : ""}
+      `;
+    }
+
+    function current() {
+      return window.openai && window.openai.toolOutput;
+    }
+    render(current());
+    // The host can push an updated toolOutput after mount (e.g. the model
+    // calls the same tool again); re-render on its global-update event.
+    // Verified against the public Apps SDK docs, not a live ChatGPT run
+    // (no public URL for this server yet) — see apps/parabolic/README.md.
+    window.addEventListener("openai:set_globals", () => render(current()));
+  </script>
+</body>
+</html>

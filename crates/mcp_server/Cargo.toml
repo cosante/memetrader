@@ -28,6 +28,14 @@ alpha = { path = "../alpha" }
 storage = { path = "../storage" }
 positions = { path = "../positions" }
 ix = { path = "../ix" }
+# MEM-3 (`tools::parabolic`): reuses, never duplicates, this workspace's
+# own existing verification/scoring/signal logic — this crate adds no
+# new scoring formula of its own, only read-only MCP wrappers over
+# these three.
+verified = { path = "../verified" }
+risk = { path = "../risk" }
+signal_score = { path = "../signal_score" }
+signals = { path = "../signals" }
 
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
@@ -35,6 +43,18 @@ serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
+solana-sdk = "2"
+# `tools::parabolic::verify_mint` calls real async code in `risk` and
+# `verified` (live RugCheck/RPC/dev-pool reads) from this crate's own
+# synchronous stdio transport — `block_on`'d on a small multi-thread
+# runtime built per call, same shape `verified-cli`'s `#[tokio::main]`
+# already uses, just not the whole binary's entry point here.
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+# `tools::parabolic::feed` needs a synchronous `signals::HttpGet` impl
+# (that trait is deliberately sync/object-safe) — the blocking client,
+# same version/TLS backend `telebot`'s own Cargo.toml already uses
+# elsewhere in this workspace.
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 
 [dev-dependencies]
 tempfile = "3"

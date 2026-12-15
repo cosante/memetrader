@@ -49,14 +49,22 @@ fn flag_names(flags: &[RiskFlag]) -> Vec<String> {
 /// `crates/risk/src/bin/safety_gates_check.rs` uses for the live
 /// serial-launch gate (pump.fun bonding curves only exist on mainnet).
 pub fn public_mainnet_pool() -> Pool {
-    Pool::new(vec![Endpoint::new(
-        "public-mainnet-beta",
-        "https://api.mainnet-beta.solana.com",
-        None,
-        RpcKind::PublicShared,
-        0,
-    )])
+    pool_for("https://api.mainnet-beta.solana.com")
 }
+
+/// A mainnet pool on one URL or a comma-separated list, tried in order
+/// (e.g. a history-serving RPC first, mainnet-beta for program scans).
+pub fn pool_for(urls: &str) -> Pool {
+    Pool::new(
+        urls.split(',')
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+            .enumerate()
+            .map(|(i, u)| Endpoint::new(format!("mainnet-{i}"), u, None, RpcKind::PublicShared, i as u32))
+            .collect(),
+    )
+}
+
 
 pub async fn check(wallet: &Pubkey, known_mints: &[String]) -> MintRugRecord {
     let rugcheck_client = rugcheck_gate::RugCheckClient::new();

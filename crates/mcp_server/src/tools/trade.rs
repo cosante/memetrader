@@ -32,6 +32,9 @@ pub struct ProposeTradeRequest {
 }
 
 pub fn propose_trade(request: ProposeTradeRequest) -> McpResult<types::TradeIntent> {
+    if request.side == types::Side::Buy {
+        super::verified_policy::check_buy(&request.mint.pubkey.to_string())?;
+    }
     let sizing_policy = sizing::SizingPolicy {
         caps: request.caps,
         sol_usd_price_usd_micros: request.sol_usd_price_usd_micros,

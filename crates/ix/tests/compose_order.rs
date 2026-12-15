@@ -29,6 +29,7 @@ fn budget_is_first_and_ata_is_idempotent_around_a_real_pump_buy() {
         user: payer,
         mint,
         fee_recipient: Pubkey::new_unique(),
+        creator: Pubkey::new_unique(),
         amount: 1_000,
         max_sol_cost: 50_000,
     })

@@ -1,0 +1,11 @@
+{
+  "name": "parabolic",
+  "owner": { "name": "Parabolic" },
+  "plugins": [
+    {
+      "name": "parabolic",
+      "source": "./",
+      "description": "Verified coin launches on Solana from Claude Code."
+    }
+  ]
+}

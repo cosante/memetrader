@@ -33,6 +33,7 @@ fn no_account_in_any_venue_bundle_is_left_unexplained() {
         user: Pubkey::new_unique(),
         mint: Pubkey::new_unique(),
         fee_recipient: Pubkey::new_unique(),
+        creator: Pubkey::new_unique(),
         amount: 1,
         max_sol_cost: 1,
     })

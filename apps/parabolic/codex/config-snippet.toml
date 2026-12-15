@@ -1,0 +1,28 @@
+# Paste into ~/.codex/config.toml (merge if you already have an
+# [mcp_servers] table). Points Codex at Parabolic's Streamable HTTP
+# transport (crates/parabolic_mcp/src/transport_http.rs, bin
+# parabolic_mcp_http) over the standard MCP "streamable_http" transport —
+# the same `protocol::handle` dispatch the stdio plugin and the ChatGPT
+# Apps SDK app both use, so every tool and (for parabolic_launch,
+# parabolic_buy, parabolic_dev_record) every `_meta`/`ui://` resource is
+# identical; Codex's CLI/TUI has no Apps SDK widget host, so it renders
+# tool results as plain text/JSON and ignores `_meta`.
+#
+# `url` below is a loopback placeholder: there is no public URL for this
+# server yet (no domain bought for Parabolic — see apps/parabolic/README.md
+# and docs/PLAN-parabolic-platform.md's 2026-12-15 domain-safety entry).
+# Run the server first:
+#   cargo run -p parabolic_mcp --bin parabolic_mcp_http -- --listen 127.0.0.1:8793
+# then point Codex at that loopback address. Once Parabolic has a public
+# URL, change `url` to it (https) and keep `bearer_token_env_var` — nothing
+# else in this file changes.
+
+[mcp_servers.parabolic]
+url = "http://127.0.0.1:8793/mcp"
+# Bearer auth: matches the server's own PARABOLIC_MCP_TOKEN (unset on
+# either side = open, fine on loopback in development only). Codex reads
+# the token from this environment variable at startup, never from this
+# file, so the token itself is never committed.
+bearer_token_env_var = "PARABOLIC_MCP_TOKEN"
+startup_timeout_ms = 20000
+tool_timeout_ms = 60000

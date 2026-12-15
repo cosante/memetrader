@@ -1,0 +1,34 @@
+[package]
+name = "parabolic_index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Parabolic indexer: dev-pool events, Meteora DBC trades, verified devs, launch state and holders into Postgres, with backfill and exact reconciliation against on-chain totals."
+
+[dependencies]
+devpool_client = { path = "../devpool_client" }
+rpc = { path = "../rpc" }
+solana-sdk = "2"
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+base64 = "0.22"
+bs58 = "0.5"
+hex = "0.4"
+chrono = "0.4"
+clap = { version = "4", features = ["derive", "env"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "macros", "migrate", "json"] }
+
+[lib]
+name = "parabolic_index"
+path = "src/lib.rs"
+
+[[bin]]
+name = "parabolic-index"
+path = "src/bin/parabolic_index.rs"

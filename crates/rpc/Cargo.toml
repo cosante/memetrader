@@ -18,6 +18,7 @@ chrono = { version = "0.4", features = ["serde"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 base64 = "0.22"
+bincode = "1"
 # Not in the FP-08 spec's named external-crate list, but needed so the
 # `RpcPool`/`Sender`/`Confirmer` traits can have async methods and still
 # be usable as trait objects (`dyn RpcPool`), the same pattern `storage`

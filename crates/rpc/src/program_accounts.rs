@@ -72,10 +72,30 @@ pub(crate) async fn get_program_accounts_memcmp(
     needle: &Pubkey,
     data_slice: Option<(usize, usize)>,
 ) -> RpcResult<Vec<ProgramAccountEntry>> {
-    let mut config = serde_json::json!({
+    let filters =
+        serde_json::json!([{ "memcmp": { "offset": offset, "bytes": needle.to_string() } }]);
+    get_program_accounts_filtered(pool, program_id, filters, data_slice).await
+}
+
+/// One memcmp filter on arbitrary bytes (e.g. an 8-byte Anchor account
+/// discriminator), base64-encoded so no base58 dependency is needed.
+pub fn memcmp_bytes_filter(offset: usize, bytes: &[u8]) -> serde_json::Value {
+    serde_json::json!({ "memcmp": {
+        "offset": offset,
+        "bytes": base64::engine::general_purpose::STANDARD.encode(bytes),
         "encoding": "base64",
-        "filters": [{ "memcmp": { "offset": offset, "bytes": needle.to_string() } }],
-    });
+    } })
+}
+
+/// `getProgramAccounts(program_id)` with any JSON `filters` array
+/// (`memcmp`, `dataSize`), optionally data-sliced.
+pub async fn get_program_accounts_filtered(
+    pool: &Pool,
+    program_id: &Pubkey,
+    filters: serde_json::Value,
+    data_slice: Option<(usize, usize)>,
+) -> RpcResult<Vec<ProgramAccountEntry>> {
+    let mut config = serde_json::json!({ "encoding": "base64", "filters": filters });
     if let Some((slice_offset, slice_len)) = data_slice {
         config["dataSlice"] = serde_json::json!({ "offset": slice_offset, "length": slice_len });
     }

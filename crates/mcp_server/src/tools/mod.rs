@@ -6,10 +6,12 @@
 
 pub mod forbidden;
 pub mod launch;
+pub mod parabolic;
 pub mod post;
 pub mod read;
 pub mod research;
 pub mod trade;
+pub mod verified_policy;
 
 use std::fmt;
 use std::str::FromStr;
@@ -39,10 +41,16 @@ pub enum ToolName {
     ListAlphas,
     RunExperiment,
     ProposePromote,
+    /// MEM-3: mint -> verification verdict, via `tools::parabolic::verify_mint`.
+    ParabolicVerify,
+    /// MEM-3: mint -> the existing signal_score model's score + components.
+    ParabolicScore,
+    /// MEM-3: recent real scored signals from `tools::parabolic::feed`.
+    ParabolicFeed,
 }
 
 impl ToolName {
-    pub const ALL: [ToolName; 18] = [
+    pub const ALL: [ToolName; 21] = [
         ToolName::GetPolicyPublic,
         ToolName::GetPnl,
         ToolName::GetPositions,
@@ -61,6 +69,9 @@ impl ToolName {
         ToolName::ListAlphas,
         ToolName::RunExperiment,
         ToolName::ProposePromote,
+        ToolName::ParabolicVerify,
+        ToolName::ParabolicScore,
+        ToolName::ParabolicFeed,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -83,6 +94,9 @@ impl ToolName {
             ToolName::ListAlphas => "list_alphas",
             ToolName::RunExperiment => "run_experiment",
             ToolName::ProposePromote => "propose_promote",
+            ToolName::ParabolicVerify => "parabolic_verify",
+            ToolName::ParabolicScore => "parabolic_score",
+            ToolName::ParabolicFeed => "parabolic_feed",
         }
     }
 

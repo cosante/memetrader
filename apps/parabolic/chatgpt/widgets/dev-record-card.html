@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Parabolic dev record</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  /* Same Astryx token values as launch-card.html; see its comment. */
+  :root {
+    color-scheme: light dark;
+    --color-accent: light-dark(#0064E0, #0171E3);
+    --bg-body: light-dark(#F1F4F7, #111112);
+    --bg-card: light-dark(#FFFFFF, #1F1F22);
+    --bg-muted: light-dark(#0536590C, #1111127F);
+    --text-primary: light-dark(#0A1317, #DFE2E5);
+    --text-secondary: light-dark(#445564, #B0B5BB);
+    --border: light-dark(#05365919, #F2F4F619);
+    --success: light-dark(#0D8626, #26A756);
+    --error: light-dark(#E3193B, #F5394F);
+    --radius-element: 8px;
+    --radius-container: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    background: var(--bg-body);
+    color: var(--text-primary);
+    font: 14px/1.45 -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-container);
+    padding: 16px;
+    max-width: 420px;
+  }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .wallet { font-weight: 600; font-size: 13px; font-family: ui-monospace, "SF Mono", monospace; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success);
+    flex: none;
+  }
+  .badge.none { background: var(--bg-muted); color: var(--text-secondary); }
+  .dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .stat .k { font-size: 11px; color: var(--text-secondary); }
+  .stat .v { font-size: 16px; font-weight: 600; margin-top: 2px; }
+  .list { margin-top: 14px; border-top: 1px solid var(--border); }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .row .mint { font-family: ui-monospace, "SF Mono", monospace; color: var(--text-secondary); }
+  .row .state { font-weight: 600; }
+  .row .state.clean { color: var(--success); }
+  .row .state.early { color: var(--error); }
+  .note { margin-top: 14px; padding: 10px 12px; border-radius: var(--radius-element); background: var(--bg-muted); color: var(--text-secondary); font-size: 12px; }
+  .empty { color: var(--text-secondary); text-align: center; padding: 24px 0; }
+</style>
+</head>
+<body>
+  <div id="root" class="card"><div class="empty">Loading the dev record…</div></div>
+
+  <script>
+    // structuredContent is parabolic_index::records::dev_record's JSON,
+    // returned by the MCP tool parabolic_dev_record:
+    // {wallet, verification, launches, clean_launches, early_exits,
+    //  launch_records[], dump_reports[], chapter}.
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[c]));
+    }
+    function short(addr) {
+      return addr && addr.length > 10 ? addr.slice(0, 4) + "…" + addr.slice(-4) : (addr || "—");
+    }
+
+    function render(data) {
+      const root = document.getElementById("root");
+      if (!data || typeof data !== "object" || (!data.wallet && !data.verification && !data.launches)) {
+        root.innerHTML = '<div class="empty">No Parabolic record for this wallet.</div>';
+        return;
+      }
+      const verified = !!(data.verification && (data.verification.level || data.verification.verified));
+      const records = Array.isArray(data.launch_records) ? data.launch_records : [];
+
+      const rows = records.slice(0, 5).map((r) => {
+        const early = !!r.early_exit;
+        const dump = !!r.dump_executed;
+        const label = dump ? "dump executed" : early ? "early exit" : "clean";
+        return `
+          <div class="row">
+            <span class="mint">${esc(short(r.mint))}</span>
+            <span class="state ${early || dump ? "early" : "clean"}">${esc(label)}</span>
+          </div>`;
+      }).join("");
+
+      root.innerHTML = `
+        <div class="head">
+          <div class="wallet">${esc(short(data.wallet))}</div>
+          <span class="badge ${verified ? "" : "none"}"><span class="dot"></span>${verified ? "verified builder" : "unverified"}</span>
+        </div>
+        <div class="grid">
+          <div class="stat"><div class="k">Launches</div><div class="v">${esc(data.launches ?? 0)}</div></div>
+          <div class="stat"><div class="k">Clean</div><div class="v">${esc(data.clean_launches ?? 0)}</div></div>
+          <div class="stat"><div class="k">Early exits</div><div class="v">${esc(data.early_exits ?? 0)}</div></div>
+        </div>
+        ${records.length ? `<div class="list">${rows}</div>` : ""}
+        ${data.chapter ? `<div class="note">Chapter: ${esc(data.chapter.name || data.chapter.chapter)}</div>` : ""}
+        ${Array.isArray(data.dump_reports) && data.dump_reports.length
+          ? `<div class="note">${data.dump_reports.length} dump report${data.dump_reports.length === 1 ? "" : "s"} on this dev's launches.</div>`
+          : ""}
+      `;
+    }
+
+    function current() {
+      return window.openai && window.openai.toolOutput;
+    }
+    render(current());
+    window.addEventListener("openai:set_globals", () => render(current()));
+  </script>
+</body>
+</html>

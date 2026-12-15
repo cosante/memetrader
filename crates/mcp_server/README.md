@@ -47,3 +47,31 @@ hidden one — see `lib.rs::handle_tool_call`'s own doc comment.
 There is no `set_caps`/`export_key`/`disable_kill`/`raise_launch_cap`
 variant anywhere in `tools::ToolName` — see `tools::forbidden` and
 `tests/forbidden_absent.rs`.
+
+## MEM-3: Parabolic MCP tools (`tools::parabolic`)
+
+Three real, read-only tools, every one a thin wrapper over logic this
+workspace already had — no new scoring formula:
+
+- `parabolic_verify` (mint -> verdict): resolves the mint's creator
+  wallet from a live RugCheck report (`risk::rugcheck_gate`), then runs
+  that wallet through `verified::score::compute`. No resolvable
+  creator -> an explicit "not verified" verdict, never a guess.
+- `parabolic_score` (mint -> score): looks the mint up in the real,
+  already-built `data/signal/dataset.csv` + trained `data/signal/
+  model.json` (`signal_score`'s own `LogisticModel`) and reports its
+  real predicted pump probability plus ranked per-feature components.
+  Paths are overridable via `MEMETRADER_SIGNAL_DATASET_PATH`/
+  `MEMETRADER_SIGNAL_MODEL_PATH`.
+- `parabolic_feed` (recent scored signals, read-only): pulls real
+  items via `signals::x::XSource`/`signals::telegram::TelegramSource`
+  and scores them with `signals::score::score_item_default`. Neither
+  source has a credential configured in this workspace's `.env` yet
+  (`MEMETRADER_X_BEARER_TOKEN`/`MEMETRADER_TELEGRAM_BOT_TOKEN`), so
+  this honestly refuses rather than returning a fake feed until the
+  owner sets one.
+
+Registered as `parabolic_verify`/`parabolic_score`/`parabolic_feed`
+(underscored, not the card's own dotted spelling) so they round-trip
+through `ToolName`'s `FromStr`/`Display` the same bare-identifier way
+every other tool name here already does.

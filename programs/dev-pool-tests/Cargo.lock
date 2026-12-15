@@ -832,8 +832,10 @@ dependencies = [
 name = "dev-pool-tests"
 version = "0.1.0"
 dependencies = [
+ "bincode",
  "devpool_client",
  "litesvm",
+ "sha2 0.10.9",
  "solana-sdk",
  "spl-token",
 ]

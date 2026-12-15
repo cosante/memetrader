@@ -28,7 +28,7 @@
 
 ---
 
-Parabolic (repository name `memetrader`) is a Rust workspace of 49 crates that runs the full loop for Solana long-tail tokens: find candidates, score them, reject the unsafe ones, size a capped position, simulate the trade, execute, and exit on rules. It runs in **paper mode by default**. Live mode, size caps and the kill switch are set by the operator, never by an agent.
+Parabolic (repository name `memetrader`) is a Rust workspace that runs the full loop for Solana long-tail tokens: find candidates, score them, reject the unsafe ones, size a capped position, simulate the trade, execute, and exit on rules. It runs in **paper mode by default**. Live mode, size caps and the kill switch are set by the operator, never by an agent.
 
 **Domain:** `parabolic.trade` (first choice) or `parabolic.build` will be acquired if Parabolic wins the Long Tail hackathon. Neither is registered by us today, so nothing in this repository points to them.
 
@@ -38,6 +38,46 @@ Built for Superteam Earn's **Long Tail** hackathon (CoinGecko API x Solana, 1 to
 |---|---|---|
 | Trading | The engine, with a CoinGecko price-vs-ATH safety gate in its risk path | this README |
 | Analytics, Data & Media | A read-only long-tail risk report built only on CoinGecko data, with no wallet or trade path | [`crates/gecko_analytics`](crates/gecko_analytics) |
+
+## Parabolic: launch and trade from your AI assistant (built 12-15 December)
+
+The engine below is the trading half. The other half, built in the last days of the hackathon, is a
+new way to launch and trade Solana coins without a terminal: you ask Claude, ChatGPT, Codex or Claude
+Code, and one MCP server builds the transaction. Your own wallet signs it. Nothing is custodied.
+
+- **One MCP server, 48 tools, two transports.** `crates/parabolic_mcp`: stdio for Claude Code
+  (`apps/parabolic`, installable as a plugin with skills), Streamable HTTP (MCP spec 2025-06-18) for
+  Claude custom connectors and ChatGPT Apps SDK cards (`apps/parabolic/chatgpt`), and a Codex config
+  (`apps/parabolic/codex`). Every transaction is simulated first and sent only after the user says yes.
+- **CoinGecko market data in every trade decision.** `parabolic_coingecko_market` reads CoinGecko's
+  Onchain DEX API for any Solana mint: USD price, FDV, market cap, 24h volume, total liquidity and its
+  deepest pools with last-hour buyers vs sellers. The same block is attached to the verified-only trade
+  filter (`parabolic_agent_policy`, which with `min_liquidity_usd` also refuses verified coins too thin
+  to trade), to the deep vet (`parabolic_vet_mint`, as cautions for thin liquidity, wash-like churn and
+  sell pressure) and to per-launch stats. The chain says whether the dev can dump; CoinGecko says
+  whether there is a market to trade into. Without a key it falls back to the keyless contract lookup.
+- **Verified developers, from real data only.** `crates/verified` scores a builder from Superteam Earn
+  wins, GitHub ownership and on-chain launch history; nothing is self-reported. A funding-graph check
+  links fresh wallets back to serial launchers.
+- **A dev pool per verified coin** (`programs/dev-pool`, Anchor, deployed on devnet). Creator fees
+  from Meteora DBC are harvested into the pool and vest against volume, holders and milestones. If the
+  dev dumps, the unvested share goes to holders through a Merkle snapshot with per-holder claim receipts.
+  Verified devs earn from volume over time instead of from selling supply.
+- **Launch on Meteora DBC or pump.fun** (`crates/devpool_client`, `apps/launch`, a fork of Meteora
+  Invent with an on-chain verified-dev gate). Known gap: a pump.fun launch with a first buy fails inside
+  pump.fun's own `Buy` instruction on devnet; create-without-buy works.
+- **Superteam chapter pools.** A chapter's treasury receives a share of its members' launch fees
+  (`register_treasury`, proven on devnet with a real lock and harvest), plus chapter leaderboards.
+- **Rescue for holders of rugged coins.** For a coin that rugged anywhere (not only on Parabolic):
+  RugCheck plus funding-graph verdict, a holder snapshot from real balances, and a relaunch with a
+  locked supply and a capped holder airdrop that refuses wallets linked to the rugger.
+- **Shows up where traders already look.** `crates/parabolic_venues` builds the real links for
+  Jupiter, DexScreener, pump.fun, Axiom, GMGN, BullX and Photon, with Jupiter and DexScreener market
+  cross-checks.
+
+Status: devnet for everything that signs; mainnet is read-only. LiteSVM tests run the program against
+the real deployed Meteora DBC and pump.fun program bytes. Plan and dated done log:
+`docs/PLAN-parabolic-platform.md`; product docs: `docs/product/`.
 
 ## Screenshots
 
@@ -82,6 +122,8 @@ cargo test -p risk -p gecko_analytics -p launch
 ## How Coingecko API is used
 
 **Trading entry.** `risk::ath_gate` ([`crates/risk/src/ath_gate.rs`](crates/risk/src/ath_gate.rs)) calls `GET /coins/{platform}/contract/{contract_address}` with `platform=solana`, looked up directly by the candidate's mint address, and flags any mint trading at 20% or less of its own all-time-high USD price. It is switched on in the `memetrader paper --live` risk path. Checked live on 9 December against BONK and dogwifhat: both resolved and were flagged at 3.24% and 2.48% of ATH.
+
+**Trading entry, Parabolic side.** `gecko_analytics::fetch_token_market` ([`crates/gecko_analytics/src/token_market.rs`](crates/gecko_analytics/src/token_market.rs)) calls `GET /onchain/networks/solana/tokens/{mint}` and `GET /onchain/networks/solana/tokens/{mint}/pools`, and without a key falls back to `GET /coins/solana/contract/{mint}`. Parabolic's MCP tools use it in `parabolic_coingecko_market`, in the verified-only trade filter `parabolic_agent_policy` (refuses verified coins under a liquidity floor), in `parabolic_vet_mint` and in `parabolic_stats`. Checked live on 15 December through the MCP server against BONK: price, $1.25M liquidity across 5 pools (Orca, Meteora, ZeroFi, Raydium CLMM), and a sell-pressure caution from last-hour buyers vs sellers; an unindexed mint returns `indexed: false` instead of an error.
 
 **Analytics entry.** CoinGecko is the only data source. With a key it calls `GET /onchain/networks/solana/trending_pools`; without one it falls back to the keyless `GET /coins/markets` for the `solana-meme-coins` category, so it runs with no setup.
 

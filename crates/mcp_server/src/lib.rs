@@ -22,6 +22,18 @@
 //! `set_caps`/`export_key`/`disable_kill`/`raise_launch_cap` variant
 //! anywhere in [`tools::ToolName`] — see `tools::forbidden` and
 //! `tests/forbidden_absent.rs`.
+//!
+//! **MEM-3 (`tools::parabolic`):** `parabolic_verify`, `parabolic_score`,
+//! `parabolic_feed` — registered here under underscored names rather
+//! than the card's own dotted `parabolic.verify`/`parabolic.score`/
+//! `parabolic.feed` spelling, because `ToolName`'s `FromStr`/`Display`
+//! round-trip (and every tool name already registered here) assumes a
+//! bare identifier-shaped string; every other tool in this enum is
+//! already `snake_case` with no separator character beyond `_`, so
+//! dots would be the one inconsistent name in the list rather than a
+//! protocol requirement either way. All three are read-only wrappers
+//! over this workspace's existing `verified`/`risk`/`signal_score`/
+//! `signals` crates — see `tools::parabolic`'s own doc comment.
 
 #![forbid(unsafe_code)]
 
@@ -68,8 +80,10 @@ impl McpServer {
 
     /// Handles one JSON-RPC 2.0 request line, returning the response
     /// to write back. Per this crate's own top-level doc comment:
-    /// hand-rolled, not `rmcp`. Every read-only tool and `list_alphas`
-    /// dispatch for real; every other mutating tool (`propose_trade`,
+    /// hand-rolled, not `rmcp`. Every read-only tool, `list_alphas`,
+    /// and the MEM-3 `parabolic_verify`/`parabolic_score`/
+    /// `parabolic_feed` tools dispatch for real; every other mutating
+    /// tool (`propose_trade`,
     /// `execute_launch`, `execute_post`, `run_experiment`,
     /// `propose_promote`) is a documented, honest "not wired to stdio
     /// in this build" refusal — their real logic lives in `tools::*`
@@ -130,8 +144,8 @@ impl McpServer {
     }
 
     fn handle_tool_call(&self, id: Value, request: &Value) -> String {
-        let name = request
-            .get("params")
+        let params = request.get("params");
+        let name = params
             .and_then(|p| p.get("name"))
             .and_then(Value::as_str)
             .unwrap_or("");
@@ -139,6 +153,16 @@ impl McpServer {
             Ok(t) => t,
             Err(e) => return self.error_response(id, -32602, &e.to_string()),
         };
+        // Every other tool below either ignores its arguments or
+        // hardcodes a stand-in (see this fn's own doc comment on
+        // `GetLedger`/`GetAuditTail`'s known gap) — `parabolic_*` are
+        // the first tools here that genuinely need a real caller-given
+        // argument (a mint, a feed source), so this is the one place
+        // `arguments` actually gets parsed off the wire.
+        let arguments = params
+            .and_then(|p| p.get("arguments"))
+            .cloned()
+            .unwrap_or(Value::Null);
 
         let result: Value = match tool {
             ToolName::GetPolicyPublic => {
@@ -177,6 +201,58 @@ impl McpServer {
                 json!(envelope::wrap(
                     "list_alphas",
                     tools::research::list_alphas(&*self.store, since)
+                ))
+            }
+            ToolName::ParabolicVerify => {
+                let mint = match arguments.get("mint").and_then(Value::as_str) {
+                    Some(m) => m,
+                    None => {
+                        return self.error_response(
+                            id,
+                            -32602,
+                            "parabolic_verify: missing required argument \"mint\"",
+                        )
+                    }
+                };
+                json!(envelope::wrap(
+                    "parabolic_verify",
+                    tools::parabolic::verify_mint(mint)
+                ))
+            }
+            ToolName::ParabolicScore => {
+                let mint = match arguments.get("mint").and_then(Value::as_str) {
+                    Some(m) => m,
+                    None => {
+                        return self.error_response(
+                            id,
+                            -32602,
+                            "parabolic_score: missing required argument \"mint\"",
+                        )
+                    }
+                };
+                json!(envelope::wrap(
+                    "parabolic_score",
+                    tools::parabolic::score_mint(mint)
+                ))
+            }
+            ToolName::ParabolicFeed => {
+                let source_str = arguments
+                    .get("source")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let source = match source_str.parse::<tools::parabolic::FeedSource>() {
+                    Ok(s) => s,
+                    Err(e) => return self.error_response(id, -32602, &e.to_string()),
+                };
+                let query = arguments.get("query").and_then(Value::as_str);
+                let telegram_chat_ids: Vec<i64> = arguments
+                    .get("telegram_chat_ids")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(Value::as_i64).collect())
+                    .unwrap_or_default();
+                json!(envelope::wrap(
+                    "parabolic_feed",
+                    tools::parabolic::feed(source, query, &telegram_chat_ids)
                 ))
             }
             ToolName::ProposeTrade

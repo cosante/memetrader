@@ -1,0 +1,25 @@
+# Golden values every mirror of the dev-pool program must reproduce:
+# programs/dev-pool (program), crates/devpool_client, crates/devpool_keeper.
+# Change the program first, update this file, then make the mirrors pass.
+# merkle: pool = [1;32], holder_a = [2;32], holder_b = [3;32]
+merkle.amount_a = 1000
+merkle.amount_b = 250
+merkle.leaf_a = ca89ef50943251f99cdd82600aabc15e3c6bc0aa42ef35e6772b7bf5e2a84826
+merkle.leaf_b = ba2f4db9517443f2e729d50b1ea130efce8679f463a4a4a2814543e471527870
+merkle.root = 23a1208cdaf4ff4f0e6753b074262bd5a63a3102d3b51f54180ad388820074d7
+floor.0 = 1000,1000,900
+floor.1 = 1000,10000,0
+floor.2 = 123456789,250,120370369
+dev_pool.account_len = 363
+launch.min_vesting_secs = 2592000
+launch.max_allowed_sell_bps = 2000
+meteora.dbc_virtual_pool_len = 424
+meteora.dbc_off_creator = 104
+meteora.dbc_off_base_mint = 136
+meteora.dbc_off_base_vault = 168
+meteora.dbc_off_quote_vault = 200
+meteora.dbc_off_is_migrated = 305
+meteora.dbc_off_creator_quote_fee = 360
+meteora.damm_pool_len = 1112
+meteora.damm_position_len = 408
+launch.holder_root_delay_secs = 86400

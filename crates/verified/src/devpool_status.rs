@@ -18,6 +18,51 @@ pub struct DevPoolStatus {
     pub forfeited: Option<bool>,
     pub total_deposited_lamports: Option<u64>,
     pub claimed_lamports: Option<u64>,
+    /// Lamports ever credited to holders (v2 pools).
+    #[serde(default)]
+    pub holder_pool_total_lamports: Option<u64>,
+    /// Lamports ever credited to the ecosystem (Superteam) treasury.
+    #[serde(default)]
+    pub ecosystem_accrued_lamports: Option<u64>,
+    /// A Meteora DBC pool is attached, i.e. the dev handed the creator fee
+    /// stream to the program.
+    #[serde(default)]
+    pub dbc_attached: Option<bool>,
+    /// `committed_lock_amount > 0`, i.e. `initialize_pool` ran and the
+    /// dev's balance is escrowed — true for every successfully locked
+    /// pool regardless of venue (DBC or pump.fun; 2026-12-15,
+    /// MEME-PARABOLIC-PUMPFUN-PARITY). `dbc_attached` additionally
+    /// requires the DBC-only creator-fee hand-off (`attach_dbc_pool`),
+    /// which pump.fun launches have no equivalent of yet.
+    #[serde(default)]
+    pub escrow_locked: Option<bool>,
+}
+
+impl DevPoolStatus {
+    fn unreadable(mint: &Pubkey, pool_found: bool) -> Self {
+        Self {
+            mint: mint.to_string(),
+            pool_found,
+            matches_wallet: None,
+            forfeited: None,
+            total_deposited_lamports: None,
+            claimed_lamports: None,
+            holder_pool_total_lamports: None,
+            ecosystem_accrued_lamports: None,
+            dbc_attached: None,
+            escrow_locked: None,
+        }
+    }
+
+    /// The one definition of a "verified launch" badge: the pool exists,
+    /// belongs to this wallet, the dev's balance is escrowed (either
+    /// venue) and it has not been forfeited.
+    pub fn is_verified_launch(&self) -> bool {
+        self.pool_found
+            && self.matches_wallet == Some(true)
+            && (self.dbc_attached == Some(true) || self.escrow_locked == Some(true))
+            && self.forfeited == Some(false)
+    }
 }
 
 /// The real devnet endpoint `programs/dev-pool` is deployed to (see
@@ -39,28 +84,14 @@ pub async fn check(wallet: &Pubkey, mint: &Pubkey) -> DevPoolStatus {
     let account = pool.get_account(&pool_pda).await.unwrap_or_default();
 
     let Some(account) = account else {
-        return DevPoolStatus {
-            mint: mint.to_string(),
-            pool_found: false,
-            matches_wallet: None,
-            forfeited: None,
-            total_deposited_lamports: None,
-            claimed_lamports: None,
-        };
+        return DevPoolStatus::unreadable(mint, false);
     };
 
     let Ok(raw) = base64::Engine::decode(
         &base64::engine::general_purpose::STANDARD,
         &account.data_base64,
     ) else {
-        return DevPoolStatus {
-            mint: mint.to_string(),
-            pool_found: true,
-            matches_wallet: None,
-            forfeited: None,
-            total_deposited_lamports: None,
-            claimed_lamports: None,
-        };
+        return DevPoolStatus::unreadable(mint, true);
     };
 
     match DevPoolAccount::decode(&raw) {
@@ -71,14 +102,12 @@ pub async fn check(wallet: &Pubkey, mint: &Pubkey) -> DevPoolStatus {
             forfeited: Some(decoded.forfeited),
             total_deposited_lamports: Some(decoded.total_deposited),
             claimed_lamports: Some(decoded.claimed_lamports),
+            holder_pool_total_lamports: Some(decoded.holder_pool_total),
+            ecosystem_accrued_lamports: Some(decoded.ecosystem_accrued),
+            dbc_attached: Some(decoded.dbc_pool != Pubkey::default()),
+            escrow_locked: Some(decoded.committed_lock_amount > 0),
         },
-        Err(_) => DevPoolStatus {
-            mint: mint.to_string(),
-            pool_found: true,
-            matches_wallet: None,
-            forfeited: None,
-            total_deposited_lamports: None,
-            claimed_lamports: None,
-        },
+        // v1-layout or foreign account: found, but not readable as a v2 pool.
+        Err(_) => DevPoolStatus::unreadable(mint, true),
     }
 }

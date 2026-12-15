@@ -40,6 +40,7 @@ pub mod error;
 pub mod pool;
 pub mod report;
 pub mod score;
+pub mod token_market;
 
 pub use client::{ContractPriceVsAth, GeckoClient};
 pub use coin_market::CoinMarketSnapshot;
@@ -48,3 +49,4 @@ pub use error::{GeckoError, GeckoResult};
 pub use pool::PoolSnapshot;
 pub use report::{CoinMarketLongTailReport, LongTailReport};
 pub use score::LongTailScore;
+pub use token_market::{fetch_token_market, TokenMarket, ATTRIBUTION};

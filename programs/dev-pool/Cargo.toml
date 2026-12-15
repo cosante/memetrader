@@ -27,7 +27,7 @@ cpi = ["no-entrypoint"]
 default = []
 
 [dependencies]
-anchor-lang = "0.31"
+anchor-lang = { version = "0.31", features = ["init-if-needed"] }
 anchor-spl = { version = "0.31", features = ["token", "token_2022"] }
 # Pinned down from the resolver's own "highest compatible" pick
 # (solana-zk-sdk 2.3.13, pulled in transitively via spl-token-2022's

@@ -27,11 +27,14 @@ pub mod config;
 mod confirm;
 mod error;
 mod health;
+pub mod history;
 mod metrics;
 pub mod pool;
+pub mod retry;
 mod program_accounts;
 mod send;
 mod simulate;
+pub mod submit;
 mod ws;
 
 use async_trait::async_trait;
@@ -44,9 +47,13 @@ pub use error::{RpcError, RpcResult};
 pub use health::EndpointHealth;
 pub use metrics::EndpointMetricsSnapshot;
 pub use pool::{Endpoint, Pool, RpcKind};
-pub use program_accounts::{ProgramAccountEntry, ProgramAccountFetcher, SignatureInfo};
+pub use program_accounts::{
+    get_program_accounts_filtered, memcmp_bytes_filter, ProgramAccountEntry, ProgramAccountFetcher,
+    SignatureInfo,
+};
 pub use send::{SendResult, Sender};
 pub use simulate::{SimResult, Simulator};
+pub use submit::{recent_blockhash, submit_and_confirm, SubmitError, SubmitOutcome};
 pub use ws::{subscribe_account, subscribe_logs_mentioning, subscribe_program, WsSubscription};
 
 /// Everything a dependent crate needs from a running pool, beyond the

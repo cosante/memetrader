@@ -230,6 +230,10 @@ mod tests {
             forfeited: Some(true),
             total_deposited_lamports: Some(1_000_000),
             claimed_lamports: Some(0),
+            holder_pool_total_lamports: None,
+            ecosystem_accrued_lamports: None,
+            dbc_attached: None,
+            escrow_locked: None,
         }];
         let result = compute(Some("W"), None, None, None, None, dev_pool);
         assert_eq!(result.tier, Tier::Unverified);

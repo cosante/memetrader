@@ -1,0 +1,193 @@
+//! One `getTransaction` (json, v0) result -> the events the indexer keeps.
+
+use base64::Engine;
+use serde_json::Value;
+use solana_sdk::pubkey::Pubkey;
+
+use crate::events::{decode_dbc_event, decode_dev_pool_event, DbcEvent, DevPoolEvent};
+
+/// A confirmed, successful transaction reduced to what the tables hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedTx {
+    pub signature: String,
+    pub slot: u64,
+    pub block_time: Option<i64>,
+    /// First account key: the wallet that paid for and signed the tx.
+    pub fee_payer: String,
+    /// dev-pool events in log order.
+    pub dev_pool: Vec<DevPoolEvent>,
+    /// DBC events in inner-instruction order.
+    pub dbc: Vec<DbcEvent>,
+    /// Token balances after the tx (closed accounts read as 0). WSOL skipped.
+    pub token_balances: Vec<TokenBalance>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenBalance {
+    pub account: String,
+    pub mint: String,
+    pub owner: String,
+    pub amount: u64,
+}
+
+const NATIVE_MINT: &str = "So11111111111111111111111111111111111111112";
+
+/// Reads a transaction. Failed transactions come back with no events:
+/// their effects never happened.
+pub fn parse_transaction(
+    tx: &Value,
+    dev_pool_program: &Pubkey,
+    dbc_program: &Pubkey,
+) -> Option<ParsedTx> {
+    let meta = tx.get("meta")?;
+    let msg = tx.get("transaction")?.get("message")?;
+    let signature = tx
+        .get("transaction")?
+        .get("signatures")?
+        .get(0)?
+        .as_str()?
+        .to_string();
+    let keys = account_keys(msg, meta);
+    let failed = meta.get("err").is_some_and(|e| !e.is_null());
+    let mut out = ParsedTx {
+        signature,
+        slot: tx.get("slot")?.as_u64()?,
+        block_time: tx.get("blockTime").and_then(Value::as_i64),
+        fee_payer: keys.first().cloned().unwrap_or_default(),
+        dev_pool: Vec::new(),
+        dbc: Vec::new(),
+        token_balances: Vec::new(),
+    };
+    if failed {
+        return Some(out);
+    }
+    out.dev_pool = dev_pool_events(meta, &dev_pool_program.to_string());
+    out.dbc = dbc_events(meta, &keys, &dbc_program.to_string());
+    out.token_balances = token_balances(meta, &keys);
+    Some(out)
+}
+
+/// Static keys, then loaded writable, then loaded readonly: the index
+/// order `programIdIndex` uses for v0 transactions.
+fn account_keys(msg: &Value, meta: &Value) -> Vec<String> {
+    let strs = |v: Option<&Value>| -> Vec<String> {
+        v.and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|k| k.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let loaded = meta.get("loadedAddresses");
+    let mut keys = strs(msg.get("accountKeys"));
+    keys.extend(strs(loaded.and_then(|l| l.get("writable"))));
+    keys.extend(strs(loaded.and_then(|l| l.get("readonly"))));
+    keys
+}
+
+/// `Program data:` lines logged while dev-pool is the running program.
+/// A call stack follows `invoke` / `success` / `failed` lines so data
+/// logged by a program dev-pool calls into is never read as ours.
+fn dev_pool_events(meta: &Value, program: &str) -> Vec<DevPoolEvent> {
+    let Some(logs) = meta.get("logMessages").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut stack: Vec<&str> = Vec::new();
+    let mut out = Vec::new();
+    for line in logs.iter().filter_map(Value::as_str) {
+        if let Some(rest) = line.strip_prefix("Program data: ") {
+            if stack.last() == Some(&program) {
+                if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(rest.trim()) {
+                    out.extend(decode_dev_pool_event(&bytes));
+                }
+            }
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("Program ") else {
+            continue;
+        };
+        let mut parts = rest.split_whitespace();
+        let (Some(id), Some(word)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        match word {
+            "invoke" => stack.push(id),
+            "success" | "failed" | "failed:" => {
+                stack.pop();
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// DBC `emit_cpi!` self-invocations among the inner instructions.
+fn dbc_events(meta: &Value, keys: &[String], program: &str) -> Vec<DbcEvent> {
+    let Some(groups) = meta.get("innerInstructions").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for group in groups {
+        let Some(ixs) = group.get("instructions").and_then(Value::as_array) else {
+            continue;
+        };
+        for ix in ixs {
+            let pid = ix
+                .get("programIdIndex")
+                .and_then(Value::as_u64)
+                .and_then(|i| keys.get(i as usize));
+            if pid.map(String::as_str) != Some(program) {
+                continue;
+            }
+            let Some(data) = ix.get("data").and_then(Value::as_str) else {
+                continue;
+            };
+            if let Ok(bytes) = bs58::decode(data).into_vec() {
+                out.extend(decode_dbc_event(&bytes));
+            }
+        }
+    }
+    out
+}
+
+/// postTokenBalances, plus a zero for every account in preTokenBalances
+/// that is gone afterwards (closed in this tx).
+fn token_balances(meta: &Value, keys: &[String]) -> Vec<TokenBalance> {
+    let read = |field: &str| -> Vec<(u64, TokenBalance)> {
+        meta.get(field)
+            .and_then(Value::as_array)
+            .map(|rows| {
+                rows.iter()
+                    .filter_map(|r| {
+                        let index = r.get("accountIndex")?.as_u64()?;
+                        Some((
+                            index,
+                            TokenBalance {
+                                account: keys.get(index as usize)?.clone(),
+                                mint: r.get("mint")?.as_str()?.to_string(),
+                                owner: r.get("owner")?.as_str()?.to_string(),
+                                amount: r
+                                    .get("uiTokenAmount")?
+                                    .get("amount")?
+                                    .as_str()?
+                                    .parse()
+                                    .ok()?,
+                            },
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let post = read("postTokenBalances");
+    let mut out: Vec<TokenBalance> = post.iter().map(|(_, b)| b.clone()).collect();
+    for (index, mut b) in read("preTokenBalances") {
+        if !post.iter().any(|(i, _)| *i == index) {
+            b.amount = 0;
+            out.push(b);
+        }
+    }
+    out.retain(|b| b.mint != NATIVE_MINT);
+    out
+}
