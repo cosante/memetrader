@@ -119,6 +119,52 @@ pub async fn write_tx(db: &PgPool, tx: &ParsedTx, cursor: Option<&str>) -> Resul
             }
         }
     }
+    for (i, p) in tx.pump.iter().enumerate() {
+        let index = i32::try_from(i)?;
+        sqlx::query(
+            "INSERT INTO parabolic.pump_trades (signature, event_index, slot, block_time, mint, trader, side,
+               sol_amount, token_amount, virtual_sol_reserves, virtual_token_reserves, real_sol_reserves,
+               real_token_reserves)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(&tx.signature)
+        .bind(index)
+        .bind(big(tx.slot)?)
+        .bind(tx.block_time)
+        .bind(p.mint.to_string())
+        .bind(p.user.to_string())
+        .bind(if p.buy { "buy" } else { "sell" })
+        .bind(big(p.sol_amount)?)
+        .bind(big(p.token_amount)?)
+        .bind(big(p.virtual_sol_reserves)?)
+        .bind(big(p.virtual_token_reserves)?)
+        .bind(big(p.real_sol_reserves)?)
+        .bind(big(p.real_token_reserves)?)
+        .execute(&mut *t)
+        .await?;
+        if !p.buy {
+            // Same public fact as a DBC sell by the dev, for pump.fun launches.
+            // 2000+ keeps item_index clear of the DBC sells' 1000+ range.
+            sqlx::query(
+                "INSERT INTO parabolic.feed_items (kind, mint, actor, lamports, tokens, signature, item_index, slot, block_time, data)
+                 SELECT 'dev_sold', l.mint, l.dev, $3, $4, $5, 2000 + $6, $7, $8, $9
+                   FROM parabolic.launches l WHERE l.mint = $1 AND l.dev = $2
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(p.mint.to_string())
+            .bind(p.user.to_string())
+            .bind(big(p.sol_amount)?)
+            .bind(big(p.token_amount)?)
+            .bind(&tx.signature)
+            .bind(index)
+            .bind(big(tx.slot)?)
+            .bind(tx.block_time)
+            .bind(serde_json::to_value(p)?)
+            .execute(&mut *t)
+            .await?;
+        }
+    }
     for b in &tx.token_balances {
         sqlx::query(
             "INSERT INTO parabolic.token_accounts (account, mint, owner, amount, slot) VALUES ($1,$2,$3,$4,$5)

@@ -108,7 +108,7 @@ pub fn render(item: &FeedItem, links: &Links) -> Option<Alert> {
             "New verified launch {coin}: the dev locked {tok} tokens for {} days.",
             d["vesting_duration_secs"].as_i64().unwrap_or_default() / 86_400
         ),
-        "dbc_fees_harvested" | "damm_v2_fees_harvested" => {
+        "dbc_fees_harvested" | "damm_v2_fees_harvested" | "pump_fees_harvested" => {
             format!("{coin}: {lam} SOL creator fees harvested into the vesting vault.")
         }
         "dev_claimed" => format!("{coin}: the dev claimed {lam} SOL of vested fees."),

@@ -172,6 +172,53 @@ fn decode_swap3(c: &mut Cur<'_>) -> Option<SwapEvent> {
     })
 }
 
+/// pump.fun's bonding-curve program. A launch made with `pad=pump_fun`
+/// trades here, not on a DBC pool, so its curve trades come from this
+/// program's `TradeEvent` instead of DBC's `EvtSwap3`.
+pub const PUMP_FUN_PROGRAM: &str = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
+
+/// One pump.fun bonding-curve trade (from `TradeEvent`, logged as
+/// `Program data:` by the pump.fun program itself). Only the leading
+/// fields every published layout shares are read; newer fields that
+/// follow them (fee recipient, creator fee, volume tracking) are left
+/// alone, so a layout that grows at the end still decodes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PumpTrade {
+    pub mint: Pubkey,
+    /// Buy: SOL paid into the curve. Sell: SOL paid out of it.
+    pub sol_amount: u64,
+    pub token_amount: u64,
+    pub buy: bool,
+    /// The trading wallet, as the program saw it (not always the fee payer).
+    pub user: Pubkey,
+    pub timestamp: i64,
+    pub virtual_sol_reserves: u64,
+    pub virtual_token_reserves: u64,
+    pub real_sol_reserves: u64,
+    pub real_token_reserves: u64,
+}
+
+/// Decodes one pump.fun `Program data:` payload; anything but a
+/// `TradeEvent` (or a payload too short for one) is `None`.
+pub fn decode_pump_trade(data: &[u8]) -> Option<PumpTrade> {
+    if data.get(..8)? != event_discriminator("TradeEvent") {
+        return None;
+    }
+    let mut c = Cur::new(&data[8..]);
+    Some(PumpTrade {
+        mint: c.pk()?,
+        sol_amount: c.u64()?,
+        token_amount: c.u64()?,
+        buy: c.bool()?,
+        user: c.pk()?,
+        timestamp: c.i64()?,
+        virtual_sol_reserves: c.u64()?,
+        virtual_token_reserves: c.u64()?,
+        real_sol_reserves: c.u64()?,
+        real_token_reserves: c.u64()?,
+    })
+}
+
 /// Every event `programs/dev-pool` emits, field for field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -246,6 +293,11 @@ pub enum DevPoolEvent {
     DammV2FeesHarvested {
         mint: String,
         position: String,
+        amount: u64,
+    },
+    /// Creator fees claimed from pump.fun into the vault (`pad=pump_fun`).
+    PumpFeesHarvested {
+        mint: String,
         amount: u64,
     },
     HolderRootPosted {
@@ -410,6 +462,11 @@ pub fn decode_dev_pool_event(data: &[u8]) -> Option<DevPoolEvent> {
             position: s(c.pk()?),
             amount: c.u64()?,
         }
+    } else if is("PumpFeesHarvested") {
+        E::PumpFeesHarvested {
+            mint: s(c.pk()?),
+            amount: c.u64()?,
+        }
     } else if is("HolderRootPosted") {
         E::HolderRootPosted {
             mint: s(c.pk()?),
@@ -516,6 +573,7 @@ impl DevPoolEvent {
             | E::HolderClaimed { mint, .. }
             | E::DbcPoolAttached { mint, .. }
             | E::DbcFeesHarvested { mint, .. }
+            | E::PumpFeesHarvested { mint, .. }
             | E::DammV2FeesHarvested { mint, .. }
             | E::HolderRootPosted { mint, .. }
             | E::HolderRootActivated { mint, .. }
@@ -554,6 +612,7 @@ impl DevPoolEvent {
             | E::DevClaimed { amount, .. }
             | E::HolderClaimed { amount, .. }
             | E::DbcFeesHarvested { amount, .. }
+            | E::PumpFeesHarvested { amount, .. }
             | E::DammV2FeesHarvested { amount, .. }
             | E::EcosystemSwept { amount, .. } => Some(*amount),
             E::MilestonesExpired { credited, .. } => Some(*credited),
@@ -643,5 +702,64 @@ mod tests {
         assert_eq!(ev.actor(), Some(reporter.to_string().as_str()));
         assert_eq!(ev.lamports(), Some(100));
         assert_eq!(ev.tokens(), Some(7));
+    }
+
+    #[test]
+    fn pump_fees_harvested_round_trips() {
+        let mint = Pubkey::new_unique();
+        let mut d = event_discriminator("PumpFeesHarvested").to_vec();
+        d.extend(mint.to_bytes());
+        d.extend(48_000_000u64.to_le_bytes());
+        let ev = decode_dev_pool_event(&d).unwrap();
+        assert_eq!(ev.kind(), "pump_fees_harvested");
+        assert_eq!(ev.mint(), Some(mint.to_string().as_str()));
+        assert_eq!(ev.lamports(), Some(48_000_000));
+    }
+
+    fn pump_trade_bytes(mint: &Pubkey, user: &Pubkey, buy: bool) -> Vec<u8> {
+        let mut d = event_discriminator("TradeEvent").to_vec();
+        d.extend(mint.to_bytes());
+        d.extend(2_500_000_000u64.to_le_bytes());
+        d.extend(88_000_000_000u64.to_le_bytes());
+        d.push(u8::from(buy));
+        d.extend(user.to_bytes());
+        d.extend(1_765_800_000i64.to_le_bytes());
+        for v in [32_500_000_000u64, 985_000_000_000_000, 2_500_000_000, 705_000_000_000_000] {
+            d.extend(v.to_le_bytes());
+        }
+        d
+    }
+
+    #[test]
+    fn pump_trade_discriminator_is_pump_funs() {
+        // The constant decode::pump_events checks, from pump.fun's IDL.
+        assert_eq!(event_discriminator("TradeEvent"), [189, 219, 127, 211, 78, 230, 97, 238]);
+    }
+
+    #[test]
+    fn pump_trade_decodes_and_ignores_trailing_fields() {
+        let (mint, user) = (Pubkey::new_unique(), Pubkey::new_unique());
+        let mut d = pump_trade_bytes(&mint, &user, false);
+        // Fields newer layouts append (fee recipient, fee bps, fee, creator...).
+        d.extend([7u8; 32 + 8 + 8 + 32 + 8 + 8]);
+        let t = decode_pump_trade(&d).unwrap();
+        assert_eq!(t.mint, mint);
+        assert_eq!(t.user, user);
+        assert!(!t.buy);
+        assert_eq!(t.sol_amount, 2_500_000_000);
+        assert_eq!(t.token_amount, 88_000_000_000);
+        assert_eq!(t.timestamp, 1_765_800_000);
+        assert_eq!(t.real_token_reserves, 705_000_000_000_000);
+    }
+
+    #[test]
+    fn pump_trade_refuses_other_events_and_short_payloads() {
+        let (mint, user) = (Pubkey::new_unique(), Pubkey::new_unique());
+        let d = pump_trade_bytes(&mint, &user, true);
+        assert!(decode_pump_trade(&d[..d.len() - 1]).is_none());
+        let mut other = d.clone();
+        other[..8].copy_from_slice(&event_discriminator("CreateEvent"));
+        assert!(decode_pump_trade(&other).is_none());
+        assert!(decode_pump_trade(&[]).is_none());
     }
 }

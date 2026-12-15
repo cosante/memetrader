@@ -172,17 +172,19 @@ pub async fn launch_holders(db: &PgPool, mint: &str, limit: i64) -> Result<Vec<V
     .await
 }
 
-/// Curve trades, newest first; `before_slot` pages backwards.
+/// Curve trades on either pad (DBC or pump.fun), newest first;
+/// `before_slot` pages backwards.
 pub async fn launch_trades(db: &PgPool, mint: &str, limit: i64, before_slot: Option<i64>) -> Result<Vec<Value>> {
     let limit = limit.clamp(1, 500).to_string();
     let before = before_slot.unwrap_or(i64::MAX).to_string();
     rows(
         db,
         "SELECT t.signature, t.slot, t.block_time, t.trader, t.side, t.sol_amount, t.token_amount, t.trading_fee,
+                t.venue,
                 t.sol_amount::float8 / 1e9 AS sol,
                 t.token_amount::float8 / power(10, coalesce(l.token_decimals, 6)) AS tokens,
                 t.trader = l.dev AS by_dev
-           FROM parabolic.trades t JOIN parabolic.launches l ON l.dbc_pool = t.dbc_pool
+           FROM parabolic.launch_trades t JOIN parabolic.launches l ON l.mint = t.mint
           WHERE l.mint = $1 AND t.slot < $3::bigint
           ORDER BY t.slot DESC, t.signature DESC, t.event_index DESC LIMIT $2::bigint",
         &[mint, &limit, &before],
@@ -202,9 +204,13 @@ pub async fn platform_stats(db: &PgPool) -> Result<Value> {
                 (SELECT count(*) FROM parabolic.launches) AS launches,
                 (SELECT count(*) FROM parabolic.launches
                   WHERE forfeited AND forfeited_at < vesting_start + vesting_duration_secs) AS early_exits,
-                (SELECT count(*) FROM parabolic.trades) AS trades,
-                (SELECT count(DISTINCT trader) FROM parabolic.trades) AS traders,
-                (SELECT coalesce(sum(sol_amount), 0) FROM parabolic.trades) AS volume_lamports,
+                (SELECT count(*) FROM parabolic.trades)
+                  + (SELECT count(*) FROM parabolic.launch_trades WHERE venue = 'pump_fun') AS trades,
+                (SELECT count(DISTINCT trader) FROM (SELECT trader FROM parabolic.trades
+                  UNION SELECT trader FROM parabolic.launch_trades WHERE venue = 'pump_fun') x) AS traders,
+                (SELECT coalesce(sum(sol_amount), 0) FROM parabolic.trades)
+                  + (SELECT coalesce(sum(sol_amount), 0) FROM parabolic.launch_trades WHERE venue = 'pump_fun')
+                  AS volume_lamports,
                 (SELECT coalesce(sum(total_deposited), 0) FROM parabolic.launches) AS fees_to_devs_lamports,
                 (SELECT coalesce(sum(holder_pool_total), 0) FROM parabolic.launches) AS credited_to_holders_lamports,
                 (SELECT coalesce(sum(lamports), 0) FROM parabolic.events WHERE kind = 'holder_claimed') AS paid_to_holders_lamports,

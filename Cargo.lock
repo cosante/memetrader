@@ -3576,6 +3576,7 @@ dependencies = [
  "bs58",
  "chrono",
  "clap",
+ "decode",
  "devpool_client",
  "hex",
  "rpc",

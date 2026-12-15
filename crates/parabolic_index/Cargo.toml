@@ -25,6 +25,11 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "macros", "migrate", "json"] }
 
+[dev-dependencies]
+# Tests only: cross-checks the pump.fun TradeEvent layout against the
+# decoder the trading side already uses.
+decode = { path = "../decode" }
+
 [lib]
 name = "parabolic_index"
 path = "src/lib.rs"

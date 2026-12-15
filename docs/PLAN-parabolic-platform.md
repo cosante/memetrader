@@ -15,6 +15,22 @@ Source of product truth: `big-projects/memetrader/docs/product/PARABOLIC-VERIFIE
 - MCP: 11 tools; parabolic-admin CLI. LiteSVM 9/9 incl. real graduation.
 
 ## Done log
+- 2026-12-15 pump.fun-pad launches in the index DONE (closes the "not traced" item in the pump.fun
+  parity entry below). Traced: `snapshot::launches` reads every `DevPool` account, so a `pad=pump_fun`
+  launch does land in `parabolic.launches` (dbc_pool NULL) and its mint is followed. Two real gaps
+  found and fixed: (a) its curve trades were never read (only DBC `EvtSwap3` was decoded), so such a
+  launch showed 0 trades / 0 volume; (b) the program's own `PumpFeesHarvested` event was not decoded.
+  New `events::decode_pump_trade` (pump.fun `TradeEvent`, leading fields only, so appended fields
+  still decode), read only from lines pump.fun itself logged (`tx::program_data`, the call-stack walk
+  dev-pool events already used); `ParsedTx::pump`; migration `0007_pump_trades.sql` (`pump_trades`,
+  view `launch_trades` over both pads, `launch_stats` counts both and pump.fun harvests);
+  `records::launch_trades` returns `venue`; `platform_stats` adds pump.fun trades of launches only;
+  a dev's pump.fun sell writes the same `dev_sold` feed item a DBC sell does; alerts text covers
+  `pump_fees_harvested`. Tests: layout cross-checked against `decode::PumpTradeEvent` on its fixture,
+  a router logging the same bytes is ignored, failed tx gives nothing, and `tests/pump_trades_db.rs`
+  runs the whole write -> stats -> records -> feed path on a real Postgres 16
+  (`PARABOLIC_TEST_DATABASE_URL`, skipped when unset). Not checked on a live pump.fun-pad trade:
+  no devnet launch with a buy exists yet (`BuybackFeeRecipientMissing`, below).
 - 2026-12-15 rescue flow for outside-rugged coins (par-rug-rescue-flow) DONE. Item 4: `claims::
   check_mint`'s own output stopped at "not launched on Parabolic" for a coin that rugged on plain
   pump.fun/DBC and never touched this program — no path existed for its holders. New

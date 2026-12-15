@@ -4,7 +4,10 @@ use base64::Engine;
 use serde_json::Value;
 use solana_sdk::pubkey::Pubkey;
 
-use crate::events::{decode_dbc_event, decode_dev_pool_event, DbcEvent, DevPoolEvent};
+use crate::events::{
+    decode_dbc_event, decode_dev_pool_event, decode_pump_trade, DbcEvent, DevPoolEvent, PumpTrade,
+    PUMP_FUN_PROGRAM,
+};
 
 /// A confirmed, successful transaction reduced to what the tables hold.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +21,8 @@ pub struct ParsedTx {
     pub dev_pool: Vec<DevPoolEvent>,
     /// DBC events in inner-instruction order.
     pub dbc: Vec<DbcEvent>,
+    /// pump.fun curve trades in log order (launches made with `pad=pump_fun`).
+    pub pump: Vec<PumpTrade>,
     /// Token balances after the tx (closed accounts read as 0). WSOL skipped.
     pub token_balances: Vec<TokenBalance>,
 }
@@ -56,12 +61,20 @@ pub fn parse_transaction(
         fee_payer: keys.first().cloned().unwrap_or_default(),
         dev_pool: Vec::new(),
         dbc: Vec::new(),
+        pump: Vec::new(),
         token_balances: Vec::new(),
     };
     if failed {
         return Some(out);
     }
-    out.dev_pool = dev_pool_events(meta, &dev_pool_program.to_string());
+    out.dev_pool = program_data(meta, &dev_pool_program.to_string())
+        .iter()
+        .filter_map(|b| decode_dev_pool_event(b))
+        .collect();
+    out.pump = program_data(meta, PUMP_FUN_PROGRAM)
+        .iter()
+        .filter_map(|b| decode_pump_trade(b))
+        .collect();
     out.dbc = dbc_events(meta, &keys, &dbc_program.to_string());
     out.token_balances = token_balances(meta, &keys);
     Some(out)
@@ -86,10 +99,13 @@ fn account_keys(msg: &Value, meta: &Value) -> Vec<String> {
     keys
 }
 
-/// `Program data:` lines logged while dev-pool is the running program.
+/// `Program data:` payloads logged while `program` is the running program.
 /// A call stack follows `invoke` / `success` / `failed` lines so data
-/// logged by a program dev-pool calls into is never read as ours.
-fn dev_pool_events(meta: &Value, program: &str) -> Vec<DevPoolEvent> {
+/// logged by a program it calls into is never read as its own. This
+/// matters for pump.fun too: Anchor event discriminators carry no program
+/// id, so a router or another launchpad that names an event `TradeEvent`
+/// would otherwise be read with pump.fun's layout.
+fn program_data(meta: &Value, program: &str) -> Vec<Vec<u8>> {
     let Some(logs) = meta.get("logMessages").and_then(Value::as_array) else {
         return Vec::new();
     };
@@ -99,7 +115,7 @@ fn dev_pool_events(meta: &Value, program: &str) -> Vec<DevPoolEvent> {
         if let Some(rest) = line.strip_prefix("Program data: ") {
             if stack.last() == Some(&program) {
                 if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(rest.trim()) {
-                    out.extend(decode_dev_pool_event(&bytes));
+                    out.push(bytes);
                 }
             }
             continue;
