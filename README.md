@@ -30,6 +30,8 @@
 
 Parabolic (repository name `memetrader`) is a Rust workspace of 49 crates that runs the full loop for Solana long-tail tokens: find candidates, score them, reject the unsafe ones, size a capped position, simulate the trade, execute, and exit on rules. It runs in **paper mode by default**. Live mode, size caps and the kill switch are set by the operator, never by an agent.
 
+**Domain:** `parabolic.trade` (first choice) or `parabolic.build` will be acquired if Parabolic wins the Long Tail hackathon. Neither is registered by us today, so nothing in this repository points to them.
+
 Built for Superteam Earn's **Long Tail** hackathon (CoinGecko API x Solana, 1 to 15 December 2026). Two entries come from this repository:
 
 | Track | What | Where |
