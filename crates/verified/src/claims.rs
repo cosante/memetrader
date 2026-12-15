@@ -66,6 +66,47 @@ fn line(claim: impl Into<String>, verdict: Verdict, detail: impl Into<String>, p
     ClaimLine { claim: claim.into(), verdict, detail: detail.into(), proof_url: proof }
 }
 
+/// "lookup failed: <error>" with every URL in the error cut to its scheme
+/// and host: an RPC error names the endpoint, and paid endpoints carry
+/// their key in the path or query. These lines are served publicly.
+fn failed(err: &str) -> String {
+    format!("lookup failed: {}", redact_urls(err))
+}
+
+/// Replaces each `http://` or `https://` URL in `s` with its scheme and
+/// host only (`https://rpc.example/…`).
+pub fn redact_urls(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    loop {
+        let at = [rest.find("https://"), rest.find("http://")].into_iter().flatten().min();
+        let Some(at) = at else {
+            out.push_str(rest);
+            return out;
+        };
+        out.push_str(&rest[..at]);
+        let url = &rest[at..];
+        let scheme_end = url.find("://").map_or(0, |i| i + 3);
+        let end = url
+            .char_indices()
+            .find(|&(_, c)| c.is_whitespace() || matches!(c, '"' | '\'' | ')' | ']' | '>' | ','))
+            .map_or(url.len(), |(i, _)| i);
+        let full = &url[..end];
+        let host_end = full[scheme_end..]
+            .find(['/', '?', '#'])
+            .map_or(full.len(), |i| scheme_end + i);
+        // Drop userinfo (`user:key@host`) as well.
+        let authority = &full[scheme_end..host_end];
+        let host = authority.rsplit('@').next().unwrap_or(authority);
+        out.push_str(&full[..scheme_end]);
+        out.push_str(host);
+        if host_end < full.len() {
+            out.push('…');
+        }
+        rest = &url[end..];
+    }
+}
+
 /// Reads (github, wallet) from every evidence bundle in `dir`.
 pub fn load_registry(dir: &Path) -> Vec<(String, String)> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
@@ -113,7 +154,7 @@ async fn verified_record_line(ctx: &ClaimCtx<'_>, wallet: &Pubkey) -> ClaimLine 
             None => line("Verified Parabolic dev", Verdict::Unknown, "record unreadable", url),
         },
         Ok(None) => line("Verified Parabolic dev", Verdict::NotVerified, "no verification record", None),
-        Err(e) => line("Verified Parabolic dev", Verdict::Unknown, format!("lookup failed: {e}"), None),
+        Err(e) => line("Verified Parabolic dev", Verdict::Unknown, failed(&e.to_string()), None),
     }
 }
 
@@ -144,7 +185,7 @@ async fn check_wallet(ctx: &ClaimCtx<'_>, q: &str, wallet: &Pubkey) -> ClaimRepo
                 lines.push(line(format!("Locked launch {}", l.mint), verdict, detail, Some(l.proof_url.clone())));
             }
         }
-        Err(e) => lines.push(line("Parabolic launches", Verdict::Unknown, format!("lookup failed: {e:#}"), None)),
+        Err(e) => lines.push(line("Parabolic launches", Verdict::Unknown, failed(&format!("{e:#}")), None)),
     }
     let summary = summarize(&lines);
     ClaimReport { query: q.into(), subject: "wallet".into(), lines, summary }
@@ -185,7 +226,7 @@ async fn check_mint(ctx: &ClaimCtx<'_>, q: &str, mint: &Pubkey) -> ClaimReport {
                 None => line("Parabolic launch", Verdict::NotVerified, "not launched on Parabolic", None),
             });
         }
-        Err(e) => lines.push(line("Verified Parabolic launch", Verdict::Unknown, format!("lookup failed: {e}"), None)),
+        Err(e) => lines.push(line("Verified Parabolic launch", Verdict::Unknown, failed(&e.to_string()), None)),
     }
     let summary = summarize(&lines);
     ClaimReport { query: q.into(), subject: "mint".into(), lines, summary }
@@ -200,7 +241,7 @@ async fn check_handle(ctx: &ClaimCtx<'_>, q: &str, claimed_wins: Option<u32>) ->
             let wins = match crate::earn_payout::EarnPayoutVerifier::new("", 0).wins(&p.user_id).await {
                 Ok(w) => w,
                 Err(e) => {
-                    lines.push(line("Superteam Earn wins", Verdict::Unknown, format!("lookup failed: {e}"), Some(p.profile_url.clone())));
+                    lines.push(line("Superteam Earn wins", Verdict::Unknown, failed(&e.to_string()), Some(p.profile_url.clone())));
                     Vec::new()
                 }
             };
@@ -264,6 +305,22 @@ mod tests {
         std::fs::write(dir.join("b.json"), "not json").unwrap();
         assert_eq!(load_registry(&dir), vec![("alice".to_string(), "W1".to_string())]);
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn redact_urls_keeps_only_scheme_and_host() {
+        assert_eq!(
+            redact_urls("error sending request for url (https://mainnet.helius-rpc.com/?api-key=SECRET)"),
+            "error sending request for url (https://mainnet.helius-rpc.com…)"
+        );
+        assert_eq!(
+            redact_urls("[\"cli: http error (http://127.0.0.1:1/)\", \"b: https://x.quiknode.pro/SECRET/\"]"),
+            "[\"cli: http error (http://127.0.0.1:1…)\", \"b: https://x.quiknode.pro…\"]"
+        );
+        assert_eq!(redact_urls("https://user:SECRET@host.example/p"), "https://host.example…");
+        assert_eq!(redact_urls("https://host.example"), "https://host.example");
+        assert_eq!(redact_urls("no url here"), "no url here");
+        assert!(!failed("GET https://rpc.example/key/SECRET failed").contains("SECRET"));
     }
 
     #[test]
