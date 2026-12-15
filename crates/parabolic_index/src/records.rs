@@ -89,8 +89,10 @@ pub async fn dev_record(db: &PgPool, wallet: &str) -> Result<Option<Value>> {
                   ORDER BY e.slot DESC LIMIT 1) AS milestone_plan,
                 (SELECT count(*) FROM parabolic.events e WHERE e.mint = l.mint AND e.kind = 'milestone_attested') AS milestones_attested,
                 (SELECT e.signature FROM parabolic.events e WHERE e.mint = l.mint AND e.kind = 'pool_initialized'
-                  ORDER BY e.slot LIMIT 1) AS lock_signature
-           FROM parabolic.launches l WHERE l.dev = $1 ORDER BY l.vesting_start",
+                  ORDER BY e.slot LIMIT 1) AS lock_signature,
+                r.to_dev_pool AS pump_fees_to_dev_pool, r.signature AS pump_fee_route_signature
+           FROM parabolic.launches l LEFT JOIN parabolic.pump_fee_routes r ON r.mint = l.mint
+          WHERE l.dev = $1 ORDER BY l.vesting_start",
         &[wallet],
     )
     .await?;
@@ -193,7 +195,25 @@ pub async fn launch_trades(db: &PgPool, mint: &str, limit: i64, before_slot: Opt
 }
 
 pub async fn launch_stats(db: &PgPool, mint: &str) -> Result<Option<Value>> {
-    one(db, "SELECT * FROM parabolic.launch_stats WHERE mint = $1", &[mint]).await
+    let Some(mut stats) = one(db, "SELECT * FROM parabolic.launch_stats WHERE mint = $1", &[mint]).await? else {
+        return Ok(None);
+    };
+    stats["pump_fee_route"] = pump_fee_route(db, mint).await?;
+    Ok(Some(stats))
+}
+
+/// Where a pump.fun-pad launch's creator fees go, from its latest indexed
+/// buy: `{to_dev_pool, creator_vault, signature, slot}`, or null before
+/// any buy (and for DBC launches, whose creator role `attach_dbc_pool`
+/// already checks on-chain).
+pub async fn pump_fee_route(db: &PgPool, mint: &str) -> Result<Value> {
+    Ok(one(
+        db,
+        "SELECT to_dev_pool, creator_vault, signature, slot FROM parabolic.pump_fee_routes WHERE mint = $1",
+        &[mint],
+    )
+    .await?
+    .unwrap_or(Value::Null))
 }
 
 /// Platform totals, all from the index.

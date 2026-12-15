@@ -13,7 +13,7 @@ use parabolic_index::reconcile;
 use parabolic_index::snapshot::LaunchRow;
 use parabolic_index::records;
 use parabolic_index::store;
-use parabolic_index::tx::ParsedTx;
+use parabolic_index::tx::{ParsedTx, PumpFeeRoute};
 use solana_sdk::pubkey::Pubkey;
 
 fn trade(mint: Pubkey, user: Pubkey, buy: bool, sol: u64, tokens: u64) -> PumpTrade {
@@ -41,6 +41,7 @@ fn parsed(sig: &str, slot: u64, payer: Pubkey, pump: Vec<PumpTrade>) -> ParsedTx
         dbc: Vec::new(),
         pump,
         token_balances: Vec::new(),
+        pump_fee_routes: Vec::new(),
     }
 }
 
@@ -157,4 +158,44 @@ async fn pump_fun_launch_trades_reach_stats_records_and_feed() {
     store::upsert_launch(&db, &launch(1_100_000_000), 2).await.unwrap();
     let good = check(reconcile::run(&db, Some(&mint.to_string())).await.unwrap());
     assert!(good.ok, "{good:?}");
+
+    // Fee route: before any buy names a creator vault, nothing is claimed.
+    let stats = records::launch_stats(&db, &mint.to_string()).await.unwrap().unwrap();
+    assert!(stats["pump_fee_route"].is_null(), "{stats}");
+    // A buy naming the dev pool's creator vault (what pump.fun enforces
+    // for a coin created with `pump_fee_creator(mint)`).
+    let pool_vault = devpool_client::pump_fees::pump_creator_vault_pda(
+        &devpool_client::pump_create::pump_fee_creator(&mint),
+    );
+    let mut routed = parsed("sigRouted", 20, buyer, Vec::new());
+    routed.pump_fee_routes = vec![PumpFeeRoute {
+        mint: mint.to_string(),
+        creator_vault: pool_vault.to_string(),
+    }];
+    store::write_tx(&db, &routed, None).await.unwrap();
+    let stats = records::launch_stats(&db, &mint.to_string()).await.unwrap().unwrap();
+    assert_eq!(stats["pump_fee_route"]["to_dev_pool"], true, "{stats}");
+    assert_eq!(stats["pump_fee_route"]["signature"], "sigRouted");
+    let rec = records::dev_record(&db, &dev.to_string()).await.unwrap().unwrap();
+    assert_eq!(rec["launch_records"][0]["pump_fees_to_dev_pool"], true, "{rec}");
+    assert_eq!(rec["launch_records"][0]["pump_fee_route_signature"], "sigRouted");
+
+    // An older buy that named the dev's own vault does not overwrite it.
+    let mut stale = parsed("sigOld", 5, buyer, Vec::new());
+    stale.pump_fee_routes = vec![PumpFeeRoute {
+        mint: mint.to_string(),
+        creator_vault: devpool_client::pump_fees::pump_creator_vault_pda(&dev).to_string(),
+    }];
+    store::write_tx(&db, &stale, None).await.unwrap();
+    let route = records::pump_fee_route(&db, &mint.to_string()).await.unwrap();
+    assert_eq!(route["to_dev_pool"], true, "{route}");
+
+    // A later buy against the dev's wallet vault (a reassigned creator)
+    // turns it false, with that buy as the proof.
+    let mut moved = parsed("sigMoved", 30, buyer, Vec::new());
+    moved.pump_fee_routes = stale.pump_fee_routes.clone();
+    store::write_tx(&db, &moved, None).await.unwrap();
+    let route = records::pump_fee_route(&db, &mint.to_string()).await.unwrap();
+    assert_eq!(route["to_dev_pool"], false, "{route}");
+    assert_eq!(route["signature"], "sigMoved");
 }

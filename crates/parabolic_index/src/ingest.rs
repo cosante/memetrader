@@ -183,5 +183,6 @@ fn empty(row: &SignatureRow) -> ParsedTx {
         dbc: Vec::new(),
         pump: Vec::new(),
         token_balances: Vec::new(),
+        pump_fee_routes: Vec::new(),
     }
 }

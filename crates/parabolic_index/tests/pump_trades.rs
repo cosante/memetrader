@@ -89,3 +89,78 @@ fn a_failed_transaction_has_no_pump_trades() {
     let parsed = parse(&tx(logs, json!({ "InstructionError": [0, { "Custom": 6002 }] })));
     assert!(parsed.pump.is_empty());
 }
+
+/// A pump.fun `buy` as `getTransaction` (json) shows it: account indices
+/// into the message keys, base58 data.
+fn buy_tx(top_level: bool, err: Value, creator_vault: &str) -> Value {
+    let mint = "Mint1111111111111111111111111111111111111111";
+    // Keys: payer, pump.fun, then the buy's own accounts.
+    let mut keys = vec![FEE_PAYER.to_string(), PUMP_FUN_PROGRAM.to_string(), ROUTER.to_string()];
+    let names = [
+        "Globa1", "FeeRec", mint, "Curve1", "CurveAta", "UserAta", FEE_PAYER, "Sys", "Tok",
+        creator_vault, "EvAuth", PUMP_FUN_PROGRAM,
+    ];
+    let mut idx = Vec::new();
+    for n in names {
+        let i = keys.iter().position(|k| k == n).unwrap_or_else(|| {
+            keys.push(n.to_string());
+            keys.len() - 1
+        });
+        idx.push(i);
+    }
+    let mut data = parabolic_index::tx::PUMP_BUY_DISCRIMINATOR.to_vec();
+    data.extend_from_slice(&1u64.to_le_bytes());
+    data.extend_from_slice(&2u64.to_le_bytes());
+    let ix = json!({ "programIdIndex": 1, "accounts": idx, "data": bs58::encode(&data).into_string() });
+    let router = json!({ "programIdIndex": 2, "accounts": [], "data": "" });
+    let (top, inner) = if top_level {
+        (vec![ix], json!([]))
+    } else {
+        (vec![router], json!([{ "index": 0, "instructions": [ix] }]))
+    };
+    json!({
+        "slot": 400_000_001u64,
+        "transaction": {
+            "signatures": ["5buySig"],
+            "message": { "accountKeys": keys, "instructions": top }
+        },
+        "meta": { "err": err, "logMessages": [], "innerInstructions": inner }
+    })
+}
+
+#[test]
+fn a_buy_names_the_creator_vault_it_paid_top_level_or_through_a_router() {
+    let vault = "Vau1t11111111111111111111111111111111111111";
+    for top in [true, false] {
+        let parsed = parse(&buy_tx(top, Value::Null, vault));
+        assert_eq!(parsed.pump_fee_routes.len(), 1, "top_level={top}");
+        let r = &parsed.pump_fee_routes[0];
+        assert_eq!(r.mint, "Mint1111111111111111111111111111111111111111");
+        assert_eq!(r.creator_vault, vault);
+    }
+}
+
+#[test]
+fn a_failed_buy_proves_nothing_about_the_creator_vault() {
+    let parsed = parse(&buy_tx(true, json!({"InstructionError": [0, "Custom"]}), "AnyVau1t"));
+    assert!(parsed.pump_fee_routes.is_empty());
+}
+
+#[test]
+fn the_buy_discriminator_and_slots_match_the_builder() {
+    use solana_sdk::pubkey::Pubkey;
+    let (user, mint, creator) = (Pubkey::new_unique(), Pubkey::new_unique(), Pubkey::new_unique());
+    let bundle = ix::pump_buy::build(&ix::pump_buy::PumpBuyParams {
+        user,
+        mint,
+        fee_recipient: Pubkey::new_unique(),
+        creator,
+        amount: 1,
+        max_sol_cost: 2,
+    })
+    .unwrap();
+    let buy = &bundle.instructions[0];
+    assert_eq!(buy.data[..8], parabolic_index::tx::PUMP_BUY_DISCRIMINATOR);
+    assert_eq!(buy.accounts[2].pubkey, mint);
+    assert_eq!(buy.accounts[9].pubkey, ix::pump_buy::creator_vault_pda(&creator));
+}

@@ -119,6 +119,27 @@ pub async fn write_tx(db: &PgPool, tx: &ParsedTx, cursor: Option<&str>) -> Resul
             }
         }
     }
+    for r in &tx.pump_fee_routes {
+        let to_dev_pool = r.mint.parse::<solana_sdk::pubkey::Pubkey>().is_ok_and(|m| {
+            devpool_client::pump_fees::pump_creator_vault_pda(&devpool_client::dbc::dbc_creator_pda(&m).0)
+                .to_string()
+                == r.creator_vault
+        });
+        sqlx::query(
+            "INSERT INTO parabolic.pump_fee_routes (mint, creator_vault, to_dev_pool, signature, slot)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (mint) DO UPDATE SET creator_vault = excluded.creator_vault,
+               to_dev_pool = excluded.to_dev_pool, signature = excluded.signature, slot = excluded.slot
+             WHERE excluded.slot >= parabolic.pump_fee_routes.slot",
+        )
+        .bind(&r.mint)
+        .bind(&r.creator_vault)
+        .bind(to_dev_pool)
+        .bind(&tx.signature)
+        .bind(big(tx.slot)?)
+        .execute(&mut *t)
+        .await?;
+    }
     for (i, p) in tx.pump.iter().enumerate() {
         let index = i32::try_from(i)?;
         sqlx::query(

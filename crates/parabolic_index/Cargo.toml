@@ -34,3 +34,8 @@ path = "src/lib.rs"
 [[bin]]
 name = "parabolic-index"
 path = "src/bin/parabolic_index.rs"
+
+[dev-dependencies]
+# Cross-checks the pump.fun `buy` layout tx.rs reads against the builder
+# this repo sends with (already in the tree through devpool_client).
+ix = { path = "../ix" }

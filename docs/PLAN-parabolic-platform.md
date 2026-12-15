@@ -15,6 +15,22 @@ Source of product truth: `big-projects/memetrader/docs/product/PARABOLIC-VERIFIE
 - MCP: 11 tools; parabolic-admin CLI. LiteSVM 9/9 incl. real graduation.
 
 ## Done log
+- 2026-12-15 pump.fun creator hand-off DONE (code; not run live). pump.fun's `creator` is
+  instruction data, so `devpool_client::pump_create` now names the dev pool's own `dbc-creator`
+  PDA (`pump_fee_creator`) as a new coin's pump.fun creator in `create` itself, and a
+  same-transaction first buy derives `creator_vault` from it: from the first trade, pump.fun's
+  creator share accrues where `harvest_pump_fees` and the keeper claim it, then vests or forfeits
+  like a DBC launch's. `parabolic_create_launch` (pad=pump_fun) returns `creator_fees` saying so,
+  including that pre-lock fees wait on pump.fun and a never-locked coin never pays them out.
+  Proof per launch, without trusting a BondingCurve offset: pump.fun's `buy` checks its
+  `creator_vault` against `["creator-vault", curve.creator]`, so `parabolic_index::tx` reads the
+  vault each successful buy names (top-level or CPI) into `parabolic.pump_fee_routes` (migration
+  0009; latest buy wins) with `to_dev_pool`; `/v1/launches/{mint}/stats` gains `pump_fee_route`
+  and `/v1/devs/{wallet}` launch records gain `pump_fees_to_dev_pool` + the proving signature.
+  Tests: create data and first-buy vault (devpool_client), buy parsing top-level/CPI/failed and a
+  layout cross-check against `ix::pump_buy` (parabolic_index), Postgres end to end incl. stale and
+  reassigned routes. Not done: a devnet launch with a real buy (needs RPC, and the first buy still
+  hits `BuybackFeeRecipientMissing`); launches made before this keep the dev's wallet as creator.
 - 2026-12-15 #5 Claim checker page (MEM-14): `devpool-api` serves `GET /check?q=&claimed_wins=` as a
   public HTML page over the same `verified::claims::check` as `/v1/check`: search form, the summary
   ("claims N wins -> M verified"), one row per claim with its verdict and proof link. Every value is

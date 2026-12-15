@@ -25,7 +25,26 @@ pub struct ParsedTx {
     pub pump: Vec<PumpTrade>,
     /// Token balances after the tx (closed accounts read as 0). WSOL skipped.
     pub token_balances: Vec<TokenBalance>,
+    /// The creator vault each pump.fun `buy` in the tx paid (top-level or
+    /// CPI), in instruction order.
+    pub pump_fee_routes: Vec<PumpFeeRoute>,
 }
+
+/// One successful pump.fun `buy`'s `creator_vault` account. pump.fun checks
+/// that account against the PDA `["creator-vault", curve.creator]`, so a
+/// buy that succeeded names the coin's real creator vault: the proof of
+/// where its creator fees go, with no account layout to trust.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PumpFeeRoute {
+    pub mint: String,
+    pub creator_vault: String,
+}
+
+/// pump.fun `buy`: `ix::pump_buy::BUY_IX_DISCRIMINATOR`.
+pub const PUMP_BUY_DISCRIMINATOR: [u8; 8] = [102, 6, 61, 18, 1, 218, 235, 234];
+/// Account positions in pump.fun's `buy` (`ix::pump_buy::build`).
+const PUMP_BUY_MINT: usize = 2;
+const PUMP_BUY_CREATOR_VAULT: usize = 9;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenBalance {
@@ -63,6 +82,7 @@ pub fn parse_transaction(
         dbc: Vec::new(),
         pump: Vec::new(),
         token_balances: Vec::new(),
+        pump_fee_routes: Vec::new(),
     };
     if failed {
         return Some(out);
@@ -77,7 +97,45 @@ pub fn parse_transaction(
         .collect();
     out.dbc = dbc_events(meta, &keys, &dbc_program.to_string());
     out.token_balances = token_balances(meta, &keys);
+    out.pump_fee_routes = pump_fee_routes(msg, meta, &keys);
     Some(out)
+}
+
+/// Every pump.fun `buy` instruction, top-level first, then CPIs in
+/// inner-instruction order. Only `buy` is read: its account order is the
+/// one this repo builds and has run on devnet (`ix::pump_buy`).
+fn pump_fee_routes(msg: &Value, meta: &Value, keys: &[String]) -> Vec<PumpFeeRoute> {
+    let top = msg.get("instructions").and_then(Value::as_array);
+    let inner = meta
+        .get("innerInstructions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|g| g.get("instructions").and_then(Value::as_array))
+        .flatten();
+    top.into_iter()
+        .flatten()
+        .chain(inner)
+        .filter_map(|ix| pump_buy_route(ix, keys))
+        .collect()
+}
+
+fn pump_buy_route(ix: &Value, keys: &[String]) -> Option<PumpFeeRoute> {
+    let key = |i: u64| keys.get(usize::try_from(i).ok()?).cloned();
+    let pid = key(ix.get("programIdIndex")?.as_u64()?)?;
+    if pid != PUMP_FUN_PROGRAM {
+        return None;
+    }
+    let data = bs58::decode(ix.get("data")?.as_str()?).into_vec().ok()?;
+    if data.get(..8)? != PUMP_BUY_DISCRIMINATOR {
+        return None;
+    }
+    let accounts = ix.get("accounts")?.as_array()?;
+    let at = |i: usize| accounts.get(i).and_then(Value::as_u64).and_then(key);
+    Some(PumpFeeRoute {
+        mint: at(PUMP_BUY_MINT)?,
+        creator_vault: at(PUMP_BUY_CREATOR_VAULT)?,
+    })
 }
 
 /// Static keys, then loaded writable, then loaded readonly: the index
