@@ -59,6 +59,7 @@ fn full_report_renders_markdown_and_json_from_the_real_fixture() {
 
     let md = report.render_markdown();
     assert!(md.contains("# Long-tail analytics — solana"));
+    assert!(md.contains("Data by CoinGecko API"));
     assert!(md.contains("20 pools scored"));
 
     let json = report.render_json().expect("report must serialize");

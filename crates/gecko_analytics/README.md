@@ -14,14 +14,27 @@ submission text.
   `Cargo.toml` names zero dependency on `signer`/`keystore`/`kill`/
   `lander`/`rpc`/`ix`/`venues`, enforced by `tests/no_wallet_deps.rs`
   (reads the manifest itself, not a comment).
-- Different data source: it calls **CoinGecko's Onchain DEX API**
-  live (`GET /onchain/networks/{network}/trending_pools`) — the
-  Trading-track bot's signal stack does not call CoinGecko at all in
-  code today (only named in that submission's docs).
+- Different data source and use: it calls **CoinGecko's Onchain DEX
+  API** live (`GET /onchain/networks/{network}/trending_pools`) to
+  score market-wide pool risk. The Trading entry uses CoinGecko only
+  for one per-mint safety gate (`risk::ath_gate`, coin-by-contract
+  endpoint) inside its trade decision.
 - Different output: a standalone markdown + JSON *research report* on
   market-wide pool risk, not a trade decision or P&L statement.
 - Its own binary (`longtail_analytics`), its own README, its own
   submission draft.
+
+## How Coingecko API is used
+
+CoinGecko is the only data source. With `COINGECKO_API_KEY` set it calls
+`GET /onchain/networks/solana/trending_pools`; without a key it falls back
+to the keyless `GET /coins/markets` (category `solana-meme-coins`). Every
+report carries the line "Data by CoinGecko API".
+
+## How Solana is used
+
+It scores Solana onchain market data: Solana DEX pools (`network=solana`)
+or the Solana meme-coin category in the keyless fallback.
 
 ## Run it for real
 

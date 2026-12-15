@@ -46,6 +46,7 @@ impl LongTailReport {
             "# Long-tail analytics — {} ({})\n\n",
             self.network, self.source
         ));
+        out.push_str("Data by CoinGecko API (https://www.coingecko.com/en/api).\n\n");
         out.push_str(&format!(
             "Generated {} UTC. {} pools scored from live CoinGecko Onchain DEX data. \
              Score is the unweighted mean of up to four signals (illiquidity, reversal, \
@@ -115,6 +116,7 @@ impl CoinMarketLongTailReport {
             "# Long-tail coin analytics — {} ({})\n\n",
             self.category, self.source
         ));
+        out.push_str("Data by CoinGecko API (https://www.coingecko.com/en/api).\n\n");
         out.push_str(&format!(
             "Generated {} UTC. {} coins scored from live CoinGecko `/coins/markets` data, \
              ordered by market cap ascending (smallest first — the real long tail). Score is \

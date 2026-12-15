@@ -47,6 +47,7 @@ fn full_coin_report_renders_from_the_real_fixture() {
 
     let md = report.render_markdown();
     assert!(md.contains("# Long-tail coin analytics — solana-meme-coins"));
+    assert!(md.contains("Data by CoinGecko API"));
     assert!(md.contains("20 coins scored"));
 
     let json = report.render_json().expect("report must serialize");
