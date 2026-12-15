@@ -27,7 +27,8 @@ there is no default (no domain is owned for this yet — see `apps/parabolic/REA
       "mint": "6v2YHhMFVmiFx5syLcUpdb2ydevcPShCoHTNLGbB1zoY",
       "dev": "HwaSe4LvNra6KuNUCjr163UiWTAHRTXSEQnJmjM83p8Q",
       "locked_tokens": 19439160581702,
-      "vesting_end": 1812646529
+      "vesting_end": 1812646529,
+      "creator_fee_route": null
     }
   ]
 }
@@ -42,9 +43,17 @@ there is no default (no domain is owned for this yet — see `apps/parabolic/REA
   launch can be verified well before vesting ends), included because several already-shipped
   consumers (`parabolic_mcp::builder::verified_record`, `community.rs`'s agent-policy prompt) read
   this feed and some future consumer may want it.
+- `mints[].creator_fee_route` (added 2026-12-15, later): for a pump.fun launch, where the index
+  has proven its pump.fun creator fees go, from the `creator_vault` a successful buy named:
+  `"dev_pool"` (the vault `harvest_pump_fees` claims) or `"other"`. `null` before any buy is
+  indexed and for DBC launches. Additive; older consumers can ignore it.
 - The row set itself *is* the trust signal: a mint's absence means "not currently verified"
   (forfeited, the dev's own verification lapsed/was revoked, or it was never a Parabolic launch at
-  all) — see the SQL's own `WHERE` clause in `feed_api.rs` for the exact three conditions.
+  all) — see the SQL's own `WHERE` clause in `parabolic_index::records::verified_mints` (moved there from
+  `feed_api.rs` so it is tested against Postgres) for the exact conditions. Since 2026-12-15 there
+  is a fourth: a pump.fun launch whose creator fees were once proven to reach the dev pool and
+  whose latest proven route goes elsewhere ("diverted") is dropped, and the feed carries a
+  `creator_fees_diverted` item (and `creator_fees_restored` if it comes back).
 
 ## Already venue-agnostic — this is the useful fact for pump.fun parity
 

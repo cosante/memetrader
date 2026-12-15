@@ -15,6 +15,15 @@ Source of product truth: `big-projects/memetrader/docs/product/PARABOLIC-VERIFIE
 - MCP: 11 tools; parabolic-admin CLI. LiteSVM 9/9 incl. real graduation.
 
 ## Done log
+- 2026-12-15 pump.fun creator-fee diversion signal DONE (code; not run live). Migration 0010 adds
+  a sticky `ever_to_dev_pool` to `parabolic.pump_fee_routes`, and the upsert now keeps the
+  latest buy's route while any buy proving the dev-pool vault sets the flag, so replay order no
+  longer matters. Diverted = once proven to the dev pool, now elsewhere. When a launch flips
+  into or out of that state, `store::write_tx` writes a `creator_fees_diverted` /
+  `creator_fees_restored` feed item (actor = dev, item_index 3000+), which `parabolic_alerts`
+  renders as a warning. `/v1/feed/verified` drops diverted launches and gains
+  `creator_fee_route` (query moved to `records::verified_mints`); launch stats' `pump_fee_route`
+  and dev records gain `diverted`. Covered by `tests/pump_trades_db.rs`.
 - 2026-12-15 pump.fun creator hand-off DONE (code; not run live). pump.fun's `creator` is
   instruction data, so `devpool_client::pump_create` now names the dev pool's own `dbc-creator`
   PDA (`pump_fee_creator`) as a new coin's pump.fun creator in `create` itself, and a

@@ -155,6 +155,10 @@ pub fn render(item: &FeedItem, links: &Links) -> Option<Alert> {
             sol(d["bounty"].as_i64().unwrap_or_default()),
             sol(d["to_holders"].as_i64().unwrap_or_default())
         ),
+        "creator_fees_diverted" => format!(
+            "{coin}: warning, pump.fun creator fees no longer go to the dev pool. The coin is off the verified list until they do again."
+        ),
+        "creator_fees_restored" => format!("{coin}: pump.fun creator fees go to the dev pool again."),
         "dev_sold" => format!("{coin}: the dev wallet sold {tok} tokens for {lam} SOL on the curve."),
         "launch_countdown" => {
             let left = d["secs_left"].as_i64().unwrap_or_default();
@@ -236,6 +240,16 @@ mod tests {
         let a = render(&c, &links).unwrap();
         assert!(a.text.starts_with("Verified dev HwaS…3p8Q launches Coin ($COIN) in 1 hour"), "{}", a.text);
         assert_eq!(a.links[0].0, "dev");
+    }
+
+    #[test]
+    fn fee_route_texts() {
+        let links = Links { cluster_suffix: String::new(), coin_page: None };
+        let d = render(&item("creator_fees_diverted", Value::Null), &links).unwrap();
+        assert!(d.text.contains("no longer go to the dev pool"), "{}", d.text);
+        assert_eq!(d.links[0].1, "https://explorer.solana.com/tx/4Lu662RV");
+        let r = render(&item("creator_fees_restored", Value::Null), &links).unwrap();
+        assert!(r.text.ends_with("go to the dev pool again."), "{}", r.text);
     }
 
     #[test]

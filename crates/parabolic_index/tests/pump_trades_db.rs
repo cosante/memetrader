@@ -10,7 +10,7 @@ use parabolic_index::events::PumpTrade;
 use decode::PumpCurve;
 use devpool_client::DevPoolAccount;
 use parabolic_index::reconcile;
-use parabolic_index::snapshot::LaunchRow;
+use parabolic_index::snapshot::{DevRow, LaunchRow};
 use parabolic_index::records;
 use parabolic_index::store;
 use parabolic_index::tx::{ParsedTx, PumpFeeRoute};
@@ -162,6 +162,21 @@ async fn pump_fun_launch_trades_reach_stats_records_and_feed() {
     // Fee route: before any buy names a creator vault, nothing is claimed.
     let stats = records::launch_stats(&db, &mint.to_string()).await.unwrap().unwrap();
     assert!(stats["pump_fee_route"].is_null(), "{stats}");
+    // The dev is verified, so the launch is on the verified list, with no
+    // fee route proven yet.
+    let now = 1_765_900_000;
+    let dev_row = DevRow {
+        wallet: dev.to_string(),
+        score: 80,
+        verified_at: now - 100,
+        expires_at: now + 86_400,
+        revoked: false,
+        evidence_hash: "00".repeat(32),
+    };
+    store::upsert_dev(&db, &dev_row, 1).await.unwrap();
+    let listed = |v: &[serde_json::Value]| v.iter().find(|m| m["mint"] == mint.to_string()).cloned();
+    let v = records::verified_mints(&db, now).await.unwrap();
+    assert!(listed(&v).unwrap()["creator_fee_route"].is_null(), "{v:?}");
     // A buy naming the dev pool's creator vault (what pump.fun enforces
     // for a coin created with `pump_fee_creator(mint)`).
     let pool_vault = devpool_client::pump_fees::pump_creator_vault_pda(
@@ -179,6 +194,8 @@ async fn pump_fun_launch_trades_reach_stats_records_and_feed() {
     let rec = records::dev_record(&db, &dev.to_string()).await.unwrap().unwrap();
     assert_eq!(rec["launch_records"][0]["pump_fees_to_dev_pool"], true, "{rec}");
     assert_eq!(rec["launch_records"][0]["pump_fee_route_signature"], "sigRouted");
+    let v = records::verified_mints(&db, now).await.unwrap();
+    assert_eq!(listed(&v).unwrap()["creator_fee_route"], "dev_pool", "{v:?}");
 
     // An older buy that named the dev's own vault does not overwrite it.
     let mut stale = parsed("sigOld", 5, buyer, Vec::new());
@@ -198,4 +215,73 @@ async fn pump_fun_launch_trades_reach_stats_records_and_feed() {
     let route = records::pump_fee_route(&db, &mint.to_string()).await.unwrap();
     assert_eq!(route["to_dev_pool"], false, "{route}");
     assert_eq!(route["signature"], "sigMoved");
+    assert_eq!(route["diverted"], true, "{route}");
+    let rec = records::dev_record(&db, &dev.to_string()).await.unwrap().unwrap();
+    assert_eq!(rec["launch_records"][0]["pump_fees_diverted"], true, "{rec}");
+
+    // Diverted: off the verified list, and one alert in the feed, signed by
+    // the buy that proved it, even when that tx is replayed.
+    let v = records::verified_mints(&db, now).await.unwrap();
+    assert!(listed(&v).is_none(), "{v:?}");
+    store::write_tx(&db, &moved, None).await.unwrap();
+    let alerts = |kind: &'static str| {
+        let db = db.clone();
+        let mint = mint.to_string();
+        async move {
+            sqlx::query_as::<_, (String, Option<String>, serde_json::Value)>(
+                "SELECT signature, actor, data FROM parabolic.feed_items WHERE kind = $1 AND mint = $2",
+            )
+            .bind(kind)
+            .bind(mint)
+            .fetch_all(&db)
+            .await
+            .unwrap()
+        }
+    };
+    let d = alerts("creator_fees_diverted").await;
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].0, "sigMoved");
+    assert_eq!(d[0].1.as_deref(), Some(dev.to_string().as_str()));
+    assert_eq!(d[0].2["route_signature"], "sigMoved");
+    assert!(alerts("creator_fees_restored").await.is_empty());
+
+    // Routed back to the dev pool: restored alert, back on the list.
+    let mut back = parsed("sigBack", 40, buyer, Vec::new());
+    back.pump_fee_routes = routed.pump_fee_routes.clone();
+    store::write_tx(&db, &back, None).await.unwrap();
+    assert_eq!(alerts("creator_fees_restored").await.len(), 1);
+    let v = records::verified_mints(&db, now).await.unwrap();
+    assert_eq!(listed(&v).unwrap()["creator_fee_route"], "dev_pool", "{v:?}");
+
+    // Order does not matter: the newer buy against another vault seen first,
+    // then an older dev-pool buy replayed, still reads as diverted. That
+    // mint is not a Parabolic launch, so nothing reaches the feed for it.
+    let late = Pubkey::new_unique();
+    let mut newer = parsed("sigNewer", 200, buyer, Vec::new());
+    newer.pump_fee_routes = vec![PumpFeeRoute {
+        mint: late.to_string(),
+        creator_vault: devpool_client::pump_fees::pump_creator_vault_pda(&dev).to_string(),
+    }];
+    store::write_tx(&db, &newer, None).await.unwrap();
+    let r = records::pump_fee_route(&db, &late.to_string()).await.unwrap();
+    assert_eq!(r["diverted"], false, "{r}");
+    let mut older = parsed("sigOlder", 100, buyer, Vec::new());
+    older.pump_fee_routes = vec![PumpFeeRoute {
+        mint: late.to_string(),
+        creator_vault: devpool_client::pump_fees::pump_creator_vault_pda(
+            &devpool_client::pump_create::pump_fee_creator(&late),
+        )
+        .to_string(),
+    }];
+    store::write_tx(&db, &older, None).await.unwrap();
+    let r = records::pump_fee_route(&db, &late.to_string()).await.unwrap();
+    assert_eq!(r["diverted"], true, "{r}");
+    assert_eq!(r["signature"], "sigNewer", "{r}");
+    assert_eq!(r["slot"], 200, "{r}");
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM parabolic.feed_items WHERE mint = $1")
+        .bind(late.to_string())
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
 }

@@ -90,7 +90,8 @@ pub async fn dev_record(db: &PgPool, wallet: &str) -> Result<Option<Value>> {
                 (SELECT count(*) FROM parabolic.events e WHERE e.mint = l.mint AND e.kind = 'milestone_attested') AS milestones_attested,
                 (SELECT e.signature FROM parabolic.events e WHERE e.mint = l.mint AND e.kind = 'pool_initialized'
                   ORDER BY e.slot LIMIT 1) AS lock_signature,
-                r.to_dev_pool AS pump_fees_to_dev_pool, r.signature AS pump_fee_route_signature
+                r.to_dev_pool AS pump_fees_to_dev_pool, r.signature AS pump_fee_route_signature,
+                COALESCE(r.ever_to_dev_pool AND NOT r.to_dev_pool, FALSE) AS pump_fees_diverted
            FROM parabolic.launches l LEFT JOIN parabolic.pump_fee_routes r ON r.mint = l.mint
           WHERE l.dev = $1 ORDER BY l.vesting_start",
         &[wallet],
@@ -203,17 +204,50 @@ pub async fn launch_stats(db: &PgPool, mint: &str) -> Result<Option<Value>> {
 }
 
 /// Where a pump.fun-pad launch's creator fees go, from its latest indexed
-/// buy: `{to_dev_pool, creator_vault, signature, slot}`, or null before
+/// buy: `{to_dev_pool, diverted, creator_vault, signature, slot}`, or null before
 /// any buy (and for DBC launches, whose creator role `attach_dbc_pool`
-/// already checks on-chain).
+/// already checks on-chain). `diverted`: an earlier buy proved the dev
+/// pool's vault and the latest one does not.
 pub async fn pump_fee_route(db: &PgPool, mint: &str) -> Result<Value> {
     Ok(one(
         db,
-        "SELECT to_dev_pool, creator_vault, signature, slot FROM parabolic.pump_fee_routes WHERE mint = $1",
+        "SELECT to_dev_pool, ever_to_dev_pool AND NOT to_dev_pool AS diverted, creator_vault, signature, slot
+           FROM parabolic.pump_fee_routes WHERE mint = $1",
         &[mint],
     )
     .await?
     .unwrap_or(Value::Null))
+}
+
+/// The verified list behind `GET /v1/feed/verified`: launches whose dev is
+/// verified, not revoked and not expired at `now`, minus early exits. A
+/// pump.fun launch whose creator fees were once proven to reach the dev pool
+/// and now go elsewhere drops off too: its lock no longer earns what holders
+/// were promised. `creator_fee_route` is what the index has proven for
+/// pump.fun launches ("dev_pool" or "other"), null when nothing is proven yet
+/// and for DBC launches.
+pub async fn verified_mints(db: &PgPool, now: i64) -> Result<Vec<Value>> {
+    let rows: Vec<(String, String, i64, i64, Option<String>)> = sqlx::query_as(
+        "SELECT l.mint, l.dev, l.committed_lock_amount - l.released_tokens AS locked,
+                l.vesting_start + l.vesting_duration_secs AS vesting_end,
+                CASE WHEN r.mint IS NULL THEN NULL WHEN r.to_dev_pool THEN 'dev_pool' ELSE 'other' END
+           FROM parabolic.launches l JOIN parabolic.devs d ON d.wallet = l.dev
+           LEFT JOIN parabolic.pump_fee_routes r ON r.mint = l.mint
+          WHERE NOT (l.forfeited AND l.forfeited_at < l.vesting_start + l.vesting_duration_secs)
+            AND NOT d.revoked AND d.expires_at > $1
+            AND NOT COALESCE(r.ever_to_dev_pool AND NOT r.to_dev_pool, FALSE)
+          ORDER BY l.mint",
+    )
+    .bind(now)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(mint, dev, locked, vesting_end, route)| {
+            json!({ "mint": mint, "dev": dev, "locked_tokens": locked, "vesting_end": vesting_end,
+                    "creator_fee_route": route })
+        })
+        .collect())
 }
 
 /// Platform totals, all from the index.

@@ -119,26 +119,64 @@ pub async fn write_tx(db: &PgPool, tx: &ParsedTx, cursor: Option<&str>) -> Resul
             }
         }
     }
-    for r in &tx.pump_fee_routes {
+    for (i, r) in tx.pump_fee_routes.iter().enumerate() {
         let to_dev_pool = r.mint.parse::<solana_sdk::pubkey::Pubkey>().is_ok_and(|m| {
             devpool_client::pump_fees::pump_creator_vault_pda(&devpool_client::dbc::dbc_creator_pda(&m).0)
                 .to_string()
                 == r.creator_vault
         });
-        sqlx::query(
-            "INSERT INTO parabolic.pump_fee_routes (mint, creator_vault, to_dev_pool, signature, slot)
-             VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (mint) DO UPDATE SET creator_vault = excluded.creator_vault,
-               to_dev_pool = excluded.to_dev_pool, signature = excluded.signature, slot = excluded.slot
-             WHERE excluded.slot >= parabolic.pump_fee_routes.slot",
+        let before: Option<(bool, bool)> = sqlx::query_as(
+            "SELECT ever_to_dev_pool, to_dev_pool FROM parabolic.pump_fee_routes WHERE mint = $1 FOR UPDATE",
+        )
+        .bind(&r.mint)
+        .fetch_optional(&mut *t)
+        .await?;
+        // The latest buy names the current route; an older buy replayed late
+        // only adds to ever_to_dev_pool, so the result is the same in any order.
+        let (ever, now, vault, route_sig): (bool, bool, String, String) = sqlx::query_as(
+            "INSERT INTO parabolic.pump_fee_routes (mint, creator_vault, to_dev_pool, signature, slot, ever_to_dev_pool)
+             VALUES ($1, $2, $3, $4, $5, $3)
+             ON CONFLICT (mint) DO UPDATE SET
+               ever_to_dev_pool = parabolic.pump_fee_routes.ever_to_dev_pool OR excluded.to_dev_pool,
+               creator_vault = CASE WHEN excluded.slot >= parabolic.pump_fee_routes.slot
+                                    THEN excluded.creator_vault ELSE parabolic.pump_fee_routes.creator_vault END,
+               to_dev_pool = CASE WHEN excluded.slot >= parabolic.pump_fee_routes.slot
+                                  THEN excluded.to_dev_pool ELSE parabolic.pump_fee_routes.to_dev_pool END,
+               signature = CASE WHEN excluded.slot >= parabolic.pump_fee_routes.slot
+                                THEN excluded.signature ELSE parabolic.pump_fee_routes.signature END,
+               slot = GREATEST(excluded.slot, parabolic.pump_fee_routes.slot)
+             RETURNING ever_to_dev_pool, to_dev_pool, creator_vault, signature",
         )
         .bind(&r.mint)
         .bind(&r.creator_vault)
         .bind(to_dev_pool)
         .bind(&tx.signature)
         .bind(big(tx.slot)?)
-        .execute(&mut *t)
+        .fetch_one(&mut *t)
         .await?;
+        let was = before.is_some_and(|(e, n)| diverted(e, n));
+        let is = diverted(ever, now);
+        if was != is {
+            // 3000+ keeps item_index clear of the dev-sell ranges (1000+, 2000+).
+            let kind = if is { "creator_fees_diverted" } else { "creator_fees_restored" };
+            sqlx::query(
+                "INSERT INTO parabolic.feed_items (kind, mint, actor, lamports, tokens, signature, item_index, slot, block_time, data)
+                 SELECT $1, l.mint, l.dev, NULL, NULL, $3, 3000 + $4, $5, $6, $7
+                   FROM parabolic.launches l WHERE l.mint = $2
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(kind)
+            .bind(&r.mint)
+            .bind(&tx.signature)
+            .bind(i32::try_from(i)?)
+            .bind(big(tx.slot)?)
+            .bind(tx.block_time)
+            // The route now in force, which an older buy replayed late may
+            // not be the one this tx named.
+            .bind(serde_json::json!({ "creator_vault": vault, "route_signature": route_sig }))
+            .execute(&mut *t)
+            .await?;
+        }
     }
     for (i, p) in tx.pump.iter().enumerate() {
         let index = i32::try_from(i)?;
@@ -205,6 +243,12 @@ pub async fn write_tx(db: &PgPool, tx: &ParsedTx, cursor: Option<&str>) -> Resul
     }
     t.commit().await?;
     Ok(())
+}
+
+/// A pump.fun launch's creator fees were once proven to reach the dev pool
+/// and the latest route sends them elsewhere.
+pub fn diverted(ever_to_dev_pool: bool, to_dev_pool: bool) -> bool {
+    ever_to_dev_pool && !to_dev_pool
 }
 
 async fn insert_event(

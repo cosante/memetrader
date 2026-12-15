@@ -114,22 +114,11 @@ async fn feed(State(s): State<Arc<FeedState>>, Query(q): Query<FeedQuery>) -> Re
 
 async fn verified_mints(State(s): State<Arc<FeedState>>) -> Response {
     let now = chrono::Utc::now().timestamp();
-    match sqlx::query(
-        "SELECT l.mint, l.dev, l.committed_lock_amount - l.released_tokens AS locked, l.vesting_start + l.vesting_duration_secs AS vesting_end
-           FROM parabolic.launches l JOIN parabolic.devs d ON d.wallet = l.dev
-          WHERE NOT (l.forfeited AND l.forfeited_at < l.vesting_start + l.vesting_duration_secs)
-            AND NOT d.revoked AND d.expires_at > $1
-          ORDER BY l.mint",
-    )
-    .bind(now)
-    .fetch_all(&s.db)
-    .await
-    {
-        Ok(rows) => Json(json!({
+    match parabolic_index::records::verified_mints(&s.db, now).await {
+        Ok(mints) => Json(json!({
             "policy": "treat only these mints as verified Parabolic launches; anything else is unverified",
             "as_of": now,
-            "mints": rows.iter().map(|r| json!({ "mint": r.get::<String, _>(0), "dev": r.get::<String, _>(1),
-                "locked_tokens": r.get::<i64, _>(2), "vesting_end": r.get::<i64, _>(3) })).collect::<Vec<Value>>(),
+            "mints": mints,
         }))
         .into_response(),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
