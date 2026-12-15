@@ -15,6 +15,16 @@ Source of product truth: `big-projects/memetrader/docs/product/PARABOLIC-VERIFIE
 - MCP: 11 tools; parabolic-admin CLI. LiteSVM 9/9 incl. real graduation.
 
 ## Done log
+- 2026-12-15 pump.fun-pad launches in the MCP tools DONE. `parabolic_status` gives `pad` ("dbc" or
+  "pump_fun") and, for a launch with no DBC pool, a `curve` read from pump.fun's bonding-curve PDA
+  (owner checked: no pump.fun-owned account, no pad claimed): graduated, raised_sol, progress_pct
+  (from pump.fun's Global initial_real_token_reserves, left out when Global is unreadable),
+  price_sol, market_cap_sol. `parabolic_harvest_fees` now takes a pump.fun launch too: it builds
+  `devpool_client::pump_fees::build_harvest_pump_fees` against the launch's own creator vault
+  (the same claim `devpool_keeper` cranks) and refuses an empty vault with the reason. 8 unit tests
+  (`launch::pump_curve_tests`, `holder::pump_harvest_tests`); `cargo clippy -p parabolic_mcp
+  --all-targets` clean. Not checked live: no Solana RPC from the build box. Still not done: the
+  creator hand-off, so the pump.fun harvest finds fees only once it exists.
 - 2026-12-15 pump.fun-pad launches: curve state, price and reconciliation DONE. `snapshot::launches`
   now reads pump.fun's bonding-curve PDA (`devpool_client::pump_create::pump_pool_pda`, owner checked)
   in the same getMultipleAccounts batch when no DBC pool is attached, decoded with `decode::PumpCurve`.

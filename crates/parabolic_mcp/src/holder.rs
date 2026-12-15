@@ -4,11 +4,15 @@
 //! send only with `send=true`).
 
 use anyhow::{anyhow, bail, Context, Result};
-use devpool_client::dbc::{build_harvest_dbc_fees, DbcPoolView};
+use devpool_client::dbc::{build_harvest_dbc_fees, dbc_creator_pda, DbcPoolView};
 use devpool_client::dbc_create::{build_buy_tx, build_sell_tx};
+use devpool_client::pump_fees::{
+    build_harvest_pump_fees, pump_creator_vault_pda, pump_fun_program_id,
+};
 use devpool_client::{
     build_deposit_fee, build_expire_milestones, build_push_holder_share, DevPoolAccount,
 };
+use rpc::AccountFetcher;
 use serde_json::{json, Value};
 use solana_sdk::native_token::LAMPORTS_PER_SOL;
 use solana_sdk::pubkey::Pubkey;
@@ -162,6 +166,9 @@ pub async fn push_holder_share(ctx: &Ctx, args: &Value) -> Result<Value> {
 pub async fn harvest_fees(ctx: &Ctx, args: &Value) -> Result<Value> {
     let mint = arg_key(args, "mint")?;
     let p = read_pool(ctx, &mint).await?;
+    if p.dbc_pool == Pubkey::default() {
+        return harvest_pump_fees(ctx, &p, arg_send(args)).await;
+    }
     let view = dbc_view(ctx, &p).await?;
     if view.creator_quote_fee == 0 {
         bail!("no unclaimed creator fees on the curve yet");
@@ -175,6 +182,48 @@ pub async fn harvest_fees(ctx: &Ctx, args: &Value) -> Result<Value> {
     let mut out = ctx.execute(&ixs, arg_send(args)).await?;
     out["harvestable_sol"] = json!(sol(view.creator_quote_fee));
     Ok(out)
+}
+
+/// The pump.fun side of `parabolic_harvest_fees`, for a launch with no
+/// DBC pool: collect what pump.fun holds for this launch's own creator
+/// PDA, the same claim `devpool_keeper` cranks. It only finds fees once
+/// that PDA is the coin's pump.fun creator (the creator hand-off is not
+/// built yet), so an empty vault is refused with that reason.
+async fn harvest_pump_fees(ctx: &Ctx, p: &DevPoolAccount, send: bool) -> Result<Value> {
+    let curve = devpool_client::pump_create::pump_pool_pda(&p.mint);
+    match ctx.account(&curve).await? {
+        Some((owner, _)) if owner == pump_fun_program_id().to_string() => {}
+        _ => bail!(
+            "launch {} has no Meteora pool attached and no pump.fun bonding curve",
+            p.mint
+        ),
+    }
+    let vault = pump_creator_vault_pda(&dbc_creator_pda(&p.mint).0);
+    let claimable = ctx
+        .pool
+        .get_account(&vault)
+        .await?
+        .map_or(0, |a| a.lamports);
+    pump_harvest_check(claimable)?;
+    let ix = build_harvest_pump_fees(&ctx.wallet()?, &p.mint);
+    let mut out = ctx.execute(&[ix], send).await?;
+    out["pad"] = json!("pump_fun");
+    out["creator_vault"] = json!(vault.to_string());
+    out["harvestable_sol"] = json!(sol(claimable));
+    Ok(out)
+}
+
+/// Refuses a pump.fun harvest with nothing in the creator vault, and says
+/// why that is expected today.
+pub(crate) fn pump_harvest_check(claimable: u64) -> Result<()> {
+    if claimable == 0 {
+        bail!(
+            "no pump.fun creator fees for this launch: its creator vault is empty. \
+             pump.fun pays creator fees to the coin's creator, and a pump.fun launch's \
+             creator is still the dev's own wallet until the creator hand-off is built"
+        );
+    }
+    Ok(())
 }
 
 /// `parabolic_expire_milestones`: after a missed milestone deadline,
@@ -291,4 +340,37 @@ pub async fn vet_mint(ctx: &Ctx, args: &Value) -> Result<Value> {
         "funding_graph": graph,
         "market": market,
     }))
+}
+
+#[cfg(test)]
+mod pump_harvest_tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_creator_vault_is_refused_with_the_reason() {
+        let e = pump_harvest_check(0).unwrap_err().to_string();
+        assert!(e.contains("creator vault is empty"), "{e}");
+        assert!(e.contains("creator hand-off"), "{e}");
+    }
+
+    #[test]
+    fn any_lamports_in_the_vault_are_harvestable() {
+        assert!(pump_harvest_check(1).is_ok());
+    }
+
+    #[test]
+    fn the_harvest_targets_the_launchs_own_creator_vault() {
+        let mint = Pubkey::new_unique();
+        let cranker = Pubkey::new_unique();
+        let ix = build_harvest_pump_fees(&cranker, &mint);
+        let vault = pump_creator_vault_pda(&dbc_creator_pda(&mint).0);
+        assert!(ix
+            .accounts
+            .iter()
+            .any(|a| a.pubkey == vault && a.is_writable));
+        assert!(ix
+            .accounts
+            .iter()
+            .any(|a| a.pubkey == pump_fun_program_id()));
+    }
 }

@@ -398,7 +398,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "parabolic_harvest_fees",
-        description: "Move a launch's unclaimed Meteora creator fees into its dev pool, where they vest to the dev or forfeit to holders. Permissionless crank; the local wallet pays the fee.",
+        description: "Move a launch's unclaimed creator fees into its dev pool, where they vest to the dev or forfeit to holders: Meteora's for a DBC launch, pump.fun's creator vault for a pump.fun launch. Permissionless crank; the local wallet pays the fee.",
         schema: || json!({ "type": "object", "required": ["mint"], "properties": { "mint": { "type": "string", "description": "The coin's mint address" }, "send": { "type": "boolean", "default": false, "description": "false: sign and simulate only. true: send after a successful simulation." } }}),
         read_only: false,
         destructive: false,

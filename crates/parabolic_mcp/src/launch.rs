@@ -137,10 +137,22 @@ pub async fn status(ctx: &Ctx, args: &Value) -> Result<Value> {
         }
     }
     if p.dbc_pool != Pubkey::default() {
+        out["pad"] = json!("dbc");
         out["curve"] = match curve_state(ctx, &p.dbc_pool, &mint).await {
             Ok(c) => c,
             Err(e) => json!({ "available": false, "reason": format!("{e:#}") }),
         };
+    } else {
+        match pump_curve_state(ctx, &mint).await {
+            Ok(Some(c)) => {
+                out["pad"] = json!("pump_fun");
+                out["curve"] = c;
+            }
+            Ok(None) => {}
+            Err(e) => {
+                out["curve"] = json!({ "available": false, "reason": format!("{e:#}") });
+            }
+        }
     }
     if let Some(holder) = opt_key(args, "wallet")? {
         out["holder_claim"] = match holder_claim(ctx, &p, &holder).await {
@@ -189,6 +201,76 @@ async fn curve_state(ctx: &Ctx, dbc_pool: &Pubkey, mint: &Pubkey) -> Result<Valu
         "market_cap_sol": (price * whole_supply * 100.0).round() / 100.0,
         "creator_fee_unclaimed_sol": sol(pool.creator_quote_fee),
     }))
+}
+
+/// The pump.fun bonding curve for a launch with no DBC pool. `None` when
+/// pump.fun's curve PDA for this mint does not exist or is not owned by
+/// pump.fun: then the launch is not on pump.fun either, and nothing is
+/// claimed about its pad.
+async fn pump_curve_state(ctx: &Ctx, mint: &Pubkey) -> Result<Option<Value>> {
+    let curve_key = devpool_client::pump_create::pump_pool_pda(mint);
+    let Some((owner, data)) = ctx.account(&curve_key).await? else {
+        return Ok(None);
+    };
+    if owner != devpool_client::pump_create::pump_program_id().to_string() {
+        return Ok(None);
+    }
+    let curve = decode::PumpCurve::decode(&data)
+        .map_err(|e| anyhow!("{curve_key} is not a pump.fun bonding curve: {e}"))?;
+    let (_, mint_data) = ctx
+        .account(mint)
+        .await?
+        .ok_or_else(|| anyhow!("mint {mint} not found"))?;
+    if mint_data.len() < 45 {
+        bail!("mint {mint} is unreadable");
+    }
+    let decimals = mint_data[44];
+    // Progress needs pump.fun's Global for the curve's starting token
+    // reserve; leave it out rather than guess when Global is unreadable.
+    let initial_real_tokens = match ctx
+        .account(&devpool_client::pump_create::global_config_pda())
+        .await
+    {
+        Ok(Some((_, g))) => decode::PumpGlobalConfig::decode(&g)
+            .ok()
+            .map(|g| g.initial_real_token_reserves),
+        _ => None,
+    };
+    Ok(Some(pump_curve_json(
+        &curve,
+        &curve_key,
+        decimals,
+        initial_real_tokens,
+    )))
+}
+
+/// Pure JSON view of a pump.fun curve, in the same keys `curve_state`
+/// gives a DBC pool where they mean the same thing.
+pub(crate) fn pump_curve_json(
+    c: &decode::PumpCurve,
+    curve_key: &Pubkey,
+    decimals: u8,
+    initial_real_tokens: Option<u64>,
+) -> Value {
+    let price = parabolic_index::snapshot::pump_price_sol(c, decimals);
+    let whole_supply = c.token_total_supply as f64 / 10f64.powi(i32::from(decimals));
+    let progress = if c.complete {
+        Some(100.0)
+    } else {
+        initial_real_tokens.filter(|&t| t > 0).map(|t| {
+            let sold = t.saturating_sub(c.real_token_reserves);
+            ((sold as f64 / t as f64 * 100.0).min(100.0) * 10.0).round() / 10.0
+        })
+    };
+    json!({
+        "venue": "pump_fun",
+        "bonding_curve": curve_key.to_string(),
+        "graduated": c.complete,
+        "raised_sol": sol(c.real_sol_reserves),
+        "progress_pct": progress,
+        "price_sol": price,
+        "market_cap_sol": price.map(|p| (p * whole_supply * 100.0).round() / 100.0),
+    })
 }
 
 pub async fn list(ctx: &Ctx, args: &Value) -> Result<Value> {
@@ -606,4 +688,82 @@ pub async fn claim_holder(ctx: &Ctx, args: &Value) -> Result<Value> {
     let mut out = ctx.execute(&[ix], arg_send(args)).await?;
     out["cumulative_sol"] = json!(sol(entry.cumulative_lamports));
     Ok(out)
+}
+
+#[cfg(test)]
+mod pump_curve_tests {
+    use super::*;
+
+    fn curve(real_tokens: u64, real_sol: u64, complete: bool) -> decode::PumpCurve {
+        decode::PumpCurve {
+            virtual_token_reserves: 1_073_000_000_000_000,
+            virtual_sol_reserves: 30_000_000_000,
+            real_token_reserves: real_tokens,
+            real_sol_reserves: real_sol,
+            token_total_supply: 1_000_000_000_000_000,
+            complete,
+        }
+    }
+
+    #[test]
+    fn a_fresh_curve_reads_zero_progress_and_a_price() {
+        let key = Pubkey::new_unique();
+        let v = pump_curve_json(
+            &curve(793_100_000_000_000, 0, false),
+            &key,
+            6,
+            Some(793_100_000_000_000),
+        );
+        assert_eq!(v["venue"], "pump_fun");
+        assert_eq!(v["bonding_curve"], key.to_string());
+        assert_eq!(v["graduated"], false);
+        assert_eq!(v["raised_sol"], 0.0);
+        assert_eq!(v["progress_pct"], 0.0);
+        // 30 SOL / 1.073e9 whole tokens.
+        let price = v["price_sol"].as_f64().unwrap();
+        assert!((price - 30.0 / 1.073e9).abs() < 1e-15, "{price}");
+        // 1e9 whole tokens at that price.
+        assert!((v["market_cap_sol"].as_f64().unwrap() - 27.96).abs() < 0.01);
+    }
+
+    #[test]
+    fn half_the_curve_sold_reads_fifty_percent() {
+        let v = pump_curve_json(
+            &curve(396_550_000_000_000, 42_000_000_000, false),
+            &Pubkey::new_unique(),
+            6,
+            Some(793_100_000_000_000),
+        );
+        assert_eq!(v["progress_pct"], 50.0);
+        assert_eq!(v["raised_sol"], 42.0);
+    }
+
+    #[test]
+    fn a_graduated_curve_reads_full_even_without_global() {
+        let v = pump_curve_json(
+            &curve(0, 85_000_000_000, true),
+            &Pubkey::new_unique(),
+            6,
+            None,
+        );
+        assert_eq!(v["graduated"], true);
+        assert_eq!(v["progress_pct"], 100.0);
+    }
+
+    #[test]
+    fn without_global_progress_is_left_out_not_guessed() {
+        let v = pump_curve_json(&curve(1, 1, false), &Pubkey::new_unique(), 6, None);
+        assert!(v["progress_pct"].is_null());
+        let v = pump_curve_json(&curve(1, 1, false), &Pubkey::new_unique(), 6, Some(0));
+        assert!(v["progress_pct"].is_null());
+    }
+
+    #[test]
+    fn a_drained_curve_has_no_price_and_no_market_cap() {
+        let mut c = curve(0, 0, false);
+        c.virtual_token_reserves = 0;
+        let v = pump_curve_json(&c, &Pubkey::new_unique(), 6, None);
+        assert!(v["price_sol"].is_null());
+        assert!(v["market_cap_sol"].is_null());
+    }
 }
