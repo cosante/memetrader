@@ -53,10 +53,17 @@ const CHECKS: &[(&str, &str, &str)] = &[
     ),
     (
         // The last indexed trade left the curve holding exactly what the
-        // DBC pool account holds now (pre-graduation only).
+        // curve account holds now (pre-graduation only): the DBC pool's
+        // quote reserve, or for a pump.fun launch the curve's real SOL
+        // reserves, which every TradeEvent reports after the trade.
         "curve_quote_reserve",
-        "SELECT coalesce((SELECT t.quote_reserve_after FROM parabolic.trades t
-             WHERE t.dbc_pool = l.dbc_pool ORDER BY t.slot DESC, t.signature DESC, t.event_index DESC LIMIT 1), 0)::text
+        "SELECT coalesce(CASE WHEN l.dbc_pool IS NOT NULL THEN
+             (SELECT t.quote_reserve_after FROM parabolic.trades t
+               WHERE t.dbc_pool = l.dbc_pool ORDER BY t.slot DESC, t.signature DESC, t.event_index DESC LIMIT 1)
+           ELSE
+             (SELECT p.real_sol_reserves FROM parabolic.pump_trades p
+               WHERE p.mint = l.mint ORDER BY p.slot DESC, p.signature DESC, p.event_index DESC LIMIT 1)
+           END, 0)::text
            FROM parabolic.launches l WHERE l.mint = $1",
         "SELECT coalesce(curve_quote_reserve, 0)::text FROM parabolic.launches WHERE mint = $1",
     ),

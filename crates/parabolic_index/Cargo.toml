@@ -8,6 +8,8 @@ description = "Parabolic indexer: dev-pool events, Meteora DBC trades, verified 
 
 [dependencies]
 devpool_client = { path = "../devpool_client" }
+# pump.fun BondingCurve layout (already in the tree through devpool_client -> ix).
+decode = { path = "../decode" }
 rpc = { path = "../rpc" }
 solana-sdk = "2"
 anyhow = "1"
@@ -24,11 +26,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signa
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "macros", "migrate", "json"] }
-
-[dev-dependencies]
-# Tests only: cross-checks the pump.fun TradeEvent layout against the
-# decoder the trading side already uses.
-decode = { path = "../decode" }
 
 [lib]
 name = "parabolic_index"

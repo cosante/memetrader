@@ -1,11 +1,16 @@
 //! A pump.fun-pad launch's trades, end to end through Postgres: written by
 //! `store::write_tx`, counted by `launch_stats`, listed by
-//! `records::launch_trades`, and a sell by the dev lands in the feed.
+//! `records::launch_trades`, a sell by the dev lands in the feed, and the
+//! curve reconciliation holds against pump.fun's real SOL reserves.
 //!
 //! Needs a throwaway database: `PARABOLIC_TEST_DATABASE_URL=postgres://...`.
 //! It drops and recreates the `parabolic` schema. Skipped when unset.
 
 use parabolic_index::events::PumpTrade;
+use decode::PumpCurve;
+use devpool_client::DevPoolAccount;
+use parabolic_index::reconcile;
+use parabolic_index::snapshot::LaunchRow;
 use parabolic_index::records;
 use parabolic_index::store;
 use parabolic_index::tx::ParsedTx;
@@ -21,7 +26,7 @@ fn trade(mint: Pubkey, user: Pubkey, buy: bool, sol: u64, tokens: u64) -> PumpTr
         timestamp: 1_765_800_000,
         virtual_sol_reserves: 30_000_000_000,
         virtual_token_reserves: 1_073_000_000_000_000,
-        real_sol_reserves: sol,
+        real_sol_reserves: if buy { sol } else { 1_100_000_000 },
         real_token_reserves: 793_000_000_000_000,
     }
 }
@@ -57,19 +62,45 @@ async fn pump_fun_launch_trades_reach_stats_records_and_feed() {
         Pubkey::new_unique(),
         Pubkey::new_unique(),
     );
-    // A pump.fun-pad launch: no DBC pool.
-    sqlx::query(
-        "INSERT INTO parabolic.launches (mint, dev, dev_pool, dbc_pool, committed_lock_amount, released_tokens,
-           vesting_start, vesting_duration_secs, allowed_sell_bps, total_deposited, claimed_lamports, forfeited,
-           forfeited_at, holder_pool_lamports, holder_pool_total, holder_root_seq, ecosystem_bps, ecosystem_accrued,
-           ecosystem_swept, vault_lamports, token_decimals, snapshot_slot)
-         VALUES ($1, $2, 'DevPoo1', NULL, 1000, 0, 0, 2592000, 2000, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 6, 1)",
+    // A pump.fun-pad launch (no DBC pool), written the way a snapshot
+    // writes it: from the dev-pool account and pump.fun's bonding curve.
+    let launch = |real_sol_reserves: u64| {
+        let mut bytes = devpool_client::DEV_POOL_ACCOUNT_DISCRIMINATOR.to_vec();
+        bytes.resize(DevPoolAccount::LEN, 0);
+        let mut pool = DevPoolAccount::decode(&bytes).unwrap();
+        pool.mint = mint;
+        pool.dev = dev;
+        pool.committed_lock_amount = 1_000;
+        pool.vesting_duration_secs = 2_592_000;
+        pool.allowed_sell_bps = 2_000;
+        LaunchRow {
+            dev_pool: devpool_client::dev_pool_pda(&mint).0,
+            pool,
+            vault_lamports: 0,
+            dbc: None,
+            pump: Some(PumpCurve {
+                virtual_token_reserves: 1_073_000_000_000_000,
+                virtual_sol_reserves: 30_000_000_000 + real_sol_reserves,
+                real_token_reserves: 793_100_000_000_000,
+                real_sol_reserves,
+                token_total_supply: 1_000_000_000_000_000,
+                complete: false,
+            }),
+            supply: Some(1_000_000_000_000_000),
+            decimals: Some(6),
+        }
+    };
+    store::upsert_launch(&db, &launch(400_000_000), 1).await.unwrap();
+    let (pad, reserve, price): (Option<String>, Option<i64>, Option<f64>) = sqlx::query_as(
+        "SELECT pad, curve_quote_reserve, price_sol FROM parabolic.launches WHERE mint = $1",
     )
     .bind(mint.to_string())
-    .bind(dev.to_string())
-    .execute(&db)
+    .fetch_one(&db)
     .await
     .unwrap();
+    assert_eq!(pad.as_deref(), Some("pump_fun"));
+    assert_eq!(reserve, Some(400_000_000));
+    assert!(price.unwrap() > 0.0);
 
     // A stranger buys 1.5 SOL; in the same tx a router also trades a coin
     // that is not a Parabolic launch.
@@ -114,4 +145,16 @@ async fn pump_fun_launch_trades_reach_stats_records_and_feed() {
     .await
     .unwrap();
     assert_eq!(feed, vec![("dev_sold".to_string(), dev.to_string(), 400_000_000)]);
+
+    // The snapshot row says 0.4 SOL is on the curve but the last trade left
+    // 1.1 SOL: reconciliation must flag it, then pass once they agree.
+    let check = |checks: Vec<reconcile::Check>| {
+        checks.into_iter().find(|c| c.name == "curve_quote_reserve").unwrap()
+    };
+    let bad = check(reconcile::run(&db, Some(&mint.to_string())).await.unwrap());
+    assert!(!bad.ok);
+    assert_eq!((bad.indexed.as_str(), bad.onchain.as_str()), ("1100000000", "400000000"));
+    store::upsert_launch(&db, &launch(1_100_000_000), 2).await.unwrap();
+    let good = check(reconcile::run(&db, Some(&mint.to_string())).await.unwrap());
+    assert!(good.ok, "{good:?}");
 }

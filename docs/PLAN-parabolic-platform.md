@@ -15,6 +15,16 @@ Source of product truth: `big-projects/memetrader/docs/product/PARABOLIC-VERIFIE
 - MCP: 11 tools; parabolic-admin CLI. LiteSVM 9/9 incl. real graduation.
 
 ## Done log
+- 2026-12-15 pump.fun-pad launches: curve state, price and reconciliation DONE. `snapshot::launches`
+  now reads pump.fun's bonding-curve PDA (`devpool_client::pump_create::pump_pool_pda`, owner checked)
+  in the same getMultipleAccounts batch when no DBC pool is attached, decoded with `decode::PumpCurve`.
+  `snapshot::curve_fields` maps either pad onto the existing columns (pump.fun: quote reserve = real
+  SOL reserves, price from virtual reserves, is_migrated = curve complete; sqrt price and creator fee
+  stay NULL). Migration `0008_launch_pad.sql`: `launches.pad` ('dbc' | 'pump_fun'), backfilled for DBC
+  rows; dev records list it. Reconciliation `curve_quote_reserve` compares a pump.fun launch's last
+  indexed TradeEvent `real_sol_reserves` with the curve account. Tests: 4 unit (`curve_tests`) and
+  the Postgres test now writes the launch through `store::upsert_launch` and checks that the
+  reconciliation flags a mismatch and passes once the curve agrees. Not checked live (no RPC here).
 - 2026-12-15 pump.fun-pad launches in the index DONE (closes the "not traced" item in the pump.fun
   parity entry below). Traced: `snapshot::launches` reads every `DevPool` account, so a `pad=pump_fun`
   launch does land in `parabolic.launches` (dbc_pool NULL) and its mint is followed. Two real gaps

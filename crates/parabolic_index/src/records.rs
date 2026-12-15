@@ -81,7 +81,7 @@ pub async fn dev_record(db: &PgPool, wallet: &str) -> Result<Option<Value>> {
     let summary = one(db, "SELECT * FROM parabolic.dev_records WHERE wallet = $1", &[wallet]).await?;
     let launches = rows(
         db,
-        "SELECT l.mint, l.vesting_start, l.vesting_duration_secs, l.committed_lock_amount, l.released_tokens,
+        "SELECT l.mint, l.pad, l.vesting_start, l.vesting_duration_secs, l.committed_lock_amount, l.released_tokens,
                 l.total_deposited, l.claimed_lamports, l.holder_pool_total, l.forfeited, l.forfeited_at,
                 (l.forfeited AND l.forfeited_at < l.vesting_start + l.vesting_duration_secs) AS early_exit,
                 EXISTS (SELECT 1 FROM parabolic.events e WHERE e.mint = l.mint AND e.kind = 'dump_executed') AS dump_executed,

@@ -300,20 +300,20 @@ pub async fn upsert_dev(db: &PgPool, d: &DevRow, slot: u64) -> Result<()> {
 
 pub async fn upsert_launch(db: &PgPool, l: &LaunchRow, slot: u64) -> Result<()> {
     let p = &l.pool;
-    let dbc = l.dbc.as_ref();
+    let curve = l.curve();
     sqlx::query(
         "INSERT INTO parabolic.launches (mint, dev, dev_pool, dbc_pool, committed_lock_amount, released_tokens,
            vesting_start, vesting_duration_secs, allowed_sell_bps, total_deposited, claimed_lamports, forfeited,
            forfeited_at, holder_pool_lamports, holder_pool_total, holder_root_seq, ecosystem_bps, ecosystem_accrued,
            ecosystem_swept, vault_lamports, curve_quote_reserve, curve_sqrt_price, price_sol, creator_quote_fee,
-           is_migrated, token_supply, token_decimals, snapshot_slot)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
+           is_migrated, token_supply, token_decimals, snapshot_slot, pad)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)
          ON CONFLICT (mint) DO UPDATE SET dbc_pool = $4, released_tokens = $6, total_deposited = $10,
            claimed_lamports = $11, forfeited = $12, forfeited_at = $13, holder_pool_lamports = $14,
            holder_pool_total = $15, holder_root_seq = $16, ecosystem_accrued = $18, ecosystem_swept = $19,
            vault_lamports = $20, curve_quote_reserve = $21, curve_sqrt_price = $22, price_sol = $23,
            creator_quote_fee = $24, is_migrated = $25, token_supply = $26, token_decimals = $27,
-           snapshot_slot = $28, updated_at = now()",
+           snapshot_slot = $28, pad = coalesce($29, parabolic.launches.pad), updated_at = now()",
     )
     .bind(p.mint.to_string())
     .bind(p.dev.to_string())
@@ -335,14 +335,15 @@ pub async fn upsert_launch(db: &PgPool, l: &LaunchRow, slot: u64) -> Result<()> 
     .bind(big(p.ecosystem_accrued)?)
     .bind(big(p.ecosystem_swept)?)
     .bind(big(l.vault_lamports)?)
-    .bind(dbc.map(|d| big(d.quote_reserve)).transpose()?)
-    .bind(dbc.map(|d| d.sqrt_price.to_string()))
-    .bind(dbc.zip(l.decimals).map(|(d, dec)| d.price_sol(dec)))
-    .bind(dbc.map(|d| big(d.creator_quote_fee)).transpose()?)
-    .bind(dbc.map(|d| d.is_migrated))
+    .bind(curve.quote_reserve.map(big).transpose()?)
+    .bind(curve.sqrt_price.map(|v| v.to_string()))
+    .bind(curve.price_sol)
+    .bind(curve.creator_quote_fee.map(big).transpose()?)
+    .bind(curve.is_migrated)
     .bind(l.supply.map(big).transpose()?)
     .bind(l.decimals.map(i32::from))
     .bind(big(slot)?)
+    .bind(curve.pad)
     .execute(db)
     .await?;
     Ok(())
