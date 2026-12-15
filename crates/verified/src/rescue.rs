@@ -329,9 +329,9 @@ pub fn bps_of(amount: u64, bps: u16) -> u64 {
 /// The lock step of a brand-new, legitimate relaunch: reuses the exact
 /// instructions `parabolic_lock_launch` already builds for any verified
 /// launch (`devpool_client::launch::build_lock_launch` on Meteora DBC,
-/// plain `build_initialize_pool` on pump.fun — pump.fun has no DBC-
-/// specific creator hand-off, same as every other pump.fun launch on
-/// this program). This is not a new on-chain mechanism: it is this
+/// plain `build_initialize_pool` on pump.fun — pump.fun names this
+/// program's PDA as creator at create time, so there is no separate
+/// creator transfer to lock). This is not a new on-chain mechanism: it is this
 /// program's one real "verified launch" lock, pointed at the team doing
 /// the rescuing.
 #[derive(Debug, Clone)]

@@ -36,11 +36,10 @@ pub fn pump_event_authority() -> Pubkey {
 /// `harvest_pump_fees`: targets this launch's own `dbc-creator` PDA (the
 /// same identity `harvest_dbc_fees`/`harvest_damm_v2_fees` already use) as
 /// the pump.fun `creator` to harvest for — one program-owned PDA, shared
-/// across venues. Note: `pump_create`'s own doc comment says a
-/// `pad=pump_fun` launch's pump.fun `creator` is set to the dev's own
-/// wallet today, not to this PDA (no `attach_pump_pool`-equivalent
-/// hand-off exists yet, `docs/product/PARABOLIC-DEV-ECONOMICS.md` §4),
-/// so this harvest has nothing real to claim until that hand-off exists.
+/// across venues. `pump_create` registers exactly this PDA as a new
+/// `pad=pump_fun` coin's pump.fun `creator` (2026-12-15), so its fees
+/// accrue here. pump.fun launches made before that registered the dev's
+/// own wallet, and this harvest finds nothing for them.
 pub fn build_harvest_pump_fees(cranker: &Pubkey, mint: &Pubkey) -> Instruction {
     let creator = dbc_creator_pda(mint).0;
     let pump_creator_vault = pump_creator_vault_pda(&creator);

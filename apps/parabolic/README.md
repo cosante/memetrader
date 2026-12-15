@@ -19,9 +19,11 @@ The server signs with your Solana CLI wallet (`~/.config/solana/id.json`, or set
 
 `parabolic_create_launch`/`parabolic_lock_launch` also take `pad=pump_fun` (default stays
 `meteora_dbc`) to launch on pump.fun's own bonding curve instead. Tokens escrow and vest exactly
-like a DBC launch (same `initialize_pool`); this program does not yet hold a claim on pump.fun's
-own creator-fee stream the way it does for a DBC pool's creator role (no `attach_pump_pool`
-equivalent exists), so the dev still claims those fees directly from pump.fun for now. **Known
+like a DBC launch (same `initialize_pool`), and the coin's pump.fun creator is the dev pool's own
+PDA, named at create time: pump.fun's creator fees are harvested into the dev pool and vest or
+forfeit like a DBC launch's. Fees from trades before the lock wait on pump.fun until it; a coin
+that is never locked never pays them out. (pump.fun launches made before 2026-12-15 still pay their
+fees to the dev's wallet.) **Known
 gap, real and devnet-confirmed, not a stub bug on this program's side**: a `pad=pump_fun` first
 buy (`first_buy_sol > 0`) currently fails on-chain inside pump.fun's own `Buy` instruction with
 `BuybackFeeRecipientMissing` — a real pump.fun fee feature (confirmed live on mainnet via Jupiter's

@@ -186,9 +186,9 @@ pub async fn harvest_fees(ctx: &Ctx, args: &Value) -> Result<Value> {
 
 /// The pump.fun side of `parabolic_harvest_fees`, for a launch with no
 /// DBC pool: collect what pump.fun holds for this launch's own creator
-/// PDA, the same claim `devpool_keeper` cranks. It only finds fees once
-/// that PDA is the coin's pump.fun creator (the creator hand-off is not
-/// built yet), so an empty vault is refused with that reason.
+/// PDA, the same claim `devpool_keeper` cranks. Launches created since
+/// 2026-12-15 name that PDA as their pump.fun creator; older ones named
+/// the dev's wallet, so an empty vault is refused with that reason.
 async fn harvest_pump_fees(ctx: &Ctx, p: &DevPoolAccount, send: bool) -> Result<Value> {
     let curve = devpool_client::pump_create::pump_pool_pda(&p.mint);
     match ctx.account(&curve).await? {
@@ -219,8 +219,9 @@ pub(crate) fn pump_harvest_check(claimable: u64) -> Result<()> {
     if claimable == 0 {
         bail!(
             "no pump.fun creator fees for this launch: its creator vault is empty. \
-             pump.fun pays creator fees to the coin's creator, and a pump.fun launch's \
-             creator is still the dev's own wallet until the creator hand-off is built"
+             Either no trade has paid a fee since the last harvest, or the coin was \
+             created before the creator hand-off and pump.fun pays its fees to the \
+             dev's own wallet"
         );
     }
     Ok(())

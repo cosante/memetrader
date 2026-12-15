@@ -132,6 +132,20 @@ harmless, and ready to start paying out the moment that hand-off exists. Not gue
 papered over: this is the same category of open item the pump.fun launch-parity entry above
 already flagged, named here explicitly rather than implied.
 
+**Update, later on 2026-12-15: the other half is built.** pump.fun's `creator` is plain
+instruction data, so there is nothing to transfer after the fact: `devpool_client::pump_create`
+now names this program's own `dbc-creator` PDA as a new coin's pump.fun `creator` in the `create`
+call itself (`pump_fee_creator`), and a same-transaction first buy derives its `creator_vault`
+from that PDA. From the coin's first trade, pump.fun's creator share accrues where
+`harvest_pump_fees` claims it. Proof per launch comes from its trades, not an account offset:
+pump.fun's `buy` checks its `creator_vault` account against the PDA seeded with the curve's own
+creator, so `parabolic_index` reads the vault named by each successful buy and records whether it
+is the dev pool's (`parabolic.pump_fee_routes`). Trade-offs, disclosed by
+`parabolic_create_launch`: fees from trades before `initialize_pool` wait on pump.fun and are
+harvested after the lock; a coin created this way and never locked never pays out its creator
+fees. pump.fun launches made before this change keep the dev's wallet as creator. Not yet run
+live: devnet/mainnet RPC was not reachable from the build box.
+
 Separately, `crates/parabolic_index/src/records.rs::dev_record` already returned every launch's
 `total_deposited`/`claimed_lamports` as a list per dev, but never summed them into one number.
 `lifetime_earnings_lamports` on the same endpoint is that one consolidated number: the sum, across

@@ -33,20 +33,29 @@
 //! `creator` is a plain instruction-data pubkey pump.fun's own program
 //! never requires to sign or match anything on-chain (see
 //! `ix::pump_create::PumpCreateParams`/`ix::pump_create::build`). There
-//! is therefore nothing to "transfer": this module builds `create` (and
-//! an optional disclosed first buy) with `creator` set to the dev's own
-//! wallet, then calls the *same* `initialize_pool` the DBC path uses —
-//! step 2 above, unchanged — to escrow the dev's post-buy balance. A
-//! pump.fun launch simply has no step-3 equivalent today: this program
-//! does not yet hold any claim on pump.fun's own creator-fee stream (no
-//! `attach_pump_pool`, no on-chain pump.fun-side fee harvest). That is
-//! real, tracked open work (see `apps/parabolic/README.md` and
-//! `docs/PLAN-parabolic-platform.md`'s Done log), not something this
-//! module claims to have built: a pump.fun-launched coin's *tokens* are
-//! escrowed and vested exactly like a DBC one; its creator's future
-//! trading-fee stream is not yet captured by this program (the dev still
-//! claims those directly from pump.fun, same as any ordinary pump.fun
-//! launch, until that step exists).
+//! is therefore nothing to "transfer" later, and no reason to: this
+//! module sets `creator` to this program's own `dbc-creator` PDA for the
+//! mint ([`pump_fee_creator`]) in the `create` call itself. That is the
+//! pump.fun creator hand-off (2026-12-15): from the coin's first trade,
+//! pump.fun accrues the creator-fee share in that PDA's `creator_vault`,
+//! which `harvest_pump_fees` (`crate::pump_fees`) claims into the dev
+//! pool, where it vests to the dev or forfeits to holders under the same
+//! rules as a DBC launch's fees. The dev then calls the *same*
+//! `initialize_pool` the DBC path uses — step 2 above, unchanged — to
+//! escrow the dev's post-buy balance.
+//!
+//! One consequence the launch flow discloses: fees from trades made
+//! before `initialize_pool` wait in pump.fun's creator vault and are
+//! harvested once the pool exists. A pump.fun coin made here and never
+//! locked never pays its creator fees to anyone, because only the dev
+//! pool can claim them. A first buy in the same transaction derives its
+//! `creator_vault` from the same PDA, as pump.fun requires.
+//!
+//! Proof that a launch's fees really go there comes from its trades, not
+//! from an account offset: pump.fun's `buy` checks its `creator_vault`
+//! account against the PDA seeded with the curve's own `creator`, so any
+//! successful buy names the real creator vault (the indexer reads it:
+//! `parabolic_index::tx::PumpFeeRoute`).
 //!
 //! Why not read pump.fun's on-chain `BondingCurve` account to verify a
 //! `creator` field instead, the way `attach_dbc_pool` reads Meteora's
@@ -64,6 +73,7 @@ use solana_sdk::pubkey::Pubkey;
 use ix::pump_buy::{bonding_curve_pda, PumpBuyParams};
 use ix::pump_create::PumpCreateParams;
 
+use crate::dbc::dbc_creator_pda;
 use crate::dbc_create::{CoinMeta, CreateError};
 
 #[derive(Debug, thiserror::Error)]
@@ -100,11 +110,17 @@ pub fn pump_program_id() -> Pubkey {
     ix::ids::pump_fun()
 }
 
+/// The pump.fun `creator` a Parabolic launch registers: this program's
+/// own `dbc-creator` PDA for the mint, the identity `harvest_pump_fees`
+/// claims for.
+pub fn pump_fee_creator(mint: &Pubkey) -> Pubkey {
+    dbc_creator_pda(mint).0
+}
+
 /// pump.fun `create` (+ a disclosed first buy when `first_buy_lamports >
 /// 0`, in the *same* instruction list, same as `dbc_create::
-/// build_create_launch`'s DBC equivalent). `creator` is the dev's own
-/// wallet: see this module's doc comment for why no PDA hand-off is
-/// needed or possible here. Returns the bonding-curve PDA (pump.fun's
+/// build_create_launch`'s DBC equivalent). `creator` is
+/// [`pump_fee_creator`]: see this module's doc comment. Returns the bonding-curve PDA (pump.fun's
 /// "pool") alongside the instructions, mirroring `build_create_launch`'s
 /// `(pool, instructions)` shape.
 pub fn build_create_launch_pump(
@@ -123,7 +139,7 @@ pub fn build_create_launch_pump(
             fee_recipient,
             // `creator_vault`'s PDA seed: this `create` call's own
             // `creator` (see `ix::pump_buy`'s doc comment, 2026-12-15).
-            creator: *dev,
+            creator: pump_fee_creator(mint),
             // Same honest limitation `crates/launch/src/pump.rs` already
             // documents: no live bonding-curve quote here, so `amount`
             // stays 0 ("accept whatever the curve gives") and
@@ -141,7 +157,7 @@ pub fn build_create_launch_pump(
         name: meta.name.clone(),
         symbol: meta.symbol.clone(),
         uri: meta.uri.clone(),
-        creator: *dev,
+        creator: pump_fee_creator(mint),
         first_buy,
     };
     let bundle =
@@ -220,6 +236,35 @@ mod tests {
             .accounts
             .iter()
             .any(|a| a.pubkey == fee_recipient));
+    }
+
+    #[test]
+    fn the_coins_pump_fun_creator_is_this_programs_pda_not_the_dev() {
+        let (dev, mint) = (Pubkey::new_unique(), Pubkey::new_unique());
+        let (_, ixs) = build_create_launch_pump(&dev, &mint, &meta(), 0, None).unwrap();
+        let data = &ixs[0].data;
+        let creator = Pubkey::try_from(&data[data.len() - 32..]).unwrap();
+        assert_eq!(creator, pump_fee_creator(&mint));
+        assert_eq!(creator, dbc_creator_pda(&mint).0);
+        assert_ne!(creator, dev);
+    }
+
+    #[test]
+    fn a_first_buy_pays_into_the_pdas_creator_vault_the_harvest_claims() {
+        let (dev, mint, fee_recipient) = (
+            Pubkey::new_unique(),
+            Pubkey::new_unique(),
+            Pubkey::new_unique(),
+        );
+        let (_, ixs) =
+            build_create_launch_pump(&dev, &mint, &meta(), 1_000_000, Some(fee_recipient))
+                .unwrap();
+        let buy = &ixs[2];
+        let vault = crate::pump_fees::pump_creator_vault_pda(&pump_fee_creator(&mint));
+        assert_eq!(buy.accounts[9].pubkey, vault, "buy's creator_vault slot");
+        // The same vault `harvest_pump_fees` drains.
+        let harvest = crate::pump_fees::build_harvest_pump_fees(&dev, &mint);
+        assert!(harvest.accounts.iter().any(|a| a.pubkey == vault));
     }
 
     #[test]

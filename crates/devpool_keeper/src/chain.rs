@@ -63,9 +63,9 @@ pub async fn fetch_views(pool: &Pool, pools: Vec<DevPoolAccount>) -> Result<Vec<
                 // No DBC pool but already locked: by elimination a
                 // `pad=pump_fun` launch (the only other pad `initialize_pool`
                 // supports) — fetch its pump.fun creator-vault balance too.
-                // Reads 0 until a future item registers this program's PDA
-                // as that mint's pump.fun `creator` (no `attach_pump_pool`
-                // equivalent exists yet); harmless to always check.
+                // `pump_create` registers this program's PDA as the coin's
+                // pump.fun `creator`; launches made before that (dev wallet
+                // as creator) read 0, which is harmless to check.
                 let maybe_pump_fun = !attached && p.committed_lock_amount > 0;
                 let mut k = vec![
                     devpool_client::vault_pda(&p.mint).0,

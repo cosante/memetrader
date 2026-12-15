@@ -403,6 +403,10 @@ pub async fn create(ctx: &Ctx, args: &Value) -> Result<Value> {
             out["mint"] = json!(mint.pubkey().to_string());
             out["pump_pool"] = json!(pump_pool.to_string());
             out["first_buy_sol"] = json!(first_buy_sol);
+            out["creator_fees"] = json!({
+                "pump_fun_creator": devpool_client::pump_create::pump_fee_creator(&mint.pubkey()).to_string(),
+                "note": "pump.fun pays this coin's creator fees to the dev pool's PDA, not to your wallet: once locked they vest to you or forfeit to holders like a Meteora launch's. Fees from trades before the lock wait on pump.fun and are harvested after it; a coin that is never locked never pays them out.",
+            });
             if send && out["sent"] == json!(true) {
                 out["next"] = json!(format!(
                     "lock it now: parabolic_lock_launch mint={} pad=pump_fun (until then it is not a verified launch)",
@@ -543,10 +547,10 @@ pub async fn lock(ctx: &Ctx, args: &Value) -> Result<Value> {
             };
             build_lock_launch(&wallet, &mint, &source, &dbc_pool, &dbc_config, &terms)?
         }
-        // No DBC-style creator hand-off on pump.fun (see
-        // `devpool_client::pump_create`'s doc comment): just the same
-        // `initialize_pool` the DBC path also uses, which escrows the
-        // dev's post-buy balance regardless of venue.
+        // No DBC-style creator transfer on pump.fun: `pump_create` already
+        // named this program's PDA as the coin's creator at create time
+        // (see its doc comment). Just the same `initialize_pool` the DBC
+        // path also uses, which escrows the dev's post-buy balance.
         devpool_client::Pad::PumpFun => {
             terms.validate()?;
             vec![devpool_client::build_initialize_pool(
